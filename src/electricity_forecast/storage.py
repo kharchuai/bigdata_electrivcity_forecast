@@ -163,7 +163,7 @@ def read_iceberg(spark: Any, table: str, snapshot_id: int | None = None) -> Any:
     if snapshot_id is not None:
         if type(snapshot_id) is not int or snapshot_id <= 0:
             raise ValueError("snapshot_id must be a positive integer")
-        reader = reader.option("snapshot-id", str(snapshot_id))
+        reader = reader.option("versionAsOf", str(snapshot_id))
     return reader.load(table)
 
 
@@ -176,7 +176,7 @@ def merge_rows(spark: Any, table: str, frame: Any, *, keys: tuple[str, ...],
     deliberately excluded, so a retry preserves the first successful output.
     allow_updates is reserved for hourly completeness (waiting -> complete).
     """
-    from pyspark.sql import functions as F
+    from pyspark.sql import Window, functions as F
 
     target = sql_identifier(table)
     if not keys or not value_columns or not set(keys + value_columns).issubset(frame.columns):
@@ -191,7 +191,14 @@ def merge_rows(spark: Any, table: str, frame: Any, *, keys: tuple[str, ...],
     distinct_values = frame.select(*dict.fromkeys(keys + value_columns)).distinct()
     if distinct_values.groupBy(*keys).count().where(F.col("count") > 1).limit(1).count():
         raise StorageError(f"Conflicting values for the same input key: {table}")
-    source = frame.dropDuplicates(list(keys))
+    row_number_col = "_merge_row_" + uuid4().hex
+    window = Window.partitionBy(*keys).orderBy(F.lit(1))
+
+    source = (
+        frame.withColumn(row_number_col, F.row_number().over(window))
+        .where(F.col(row_number_col) == 1)
+        .drop(row_number_col)
+    )
     view = "incoming_" + uuid4().hex
     source.createOrReplaceTempView(view)
     join = " AND ".join(f"t.`{k}` <=> s.`{k}`" for k in keys)

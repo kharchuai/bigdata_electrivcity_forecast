@@ -30,11 +30,50 @@ class StorageStackTests(unittest.TestCase):
         cls.test_settings = replace(cls.settings, data=data)
         init_iceberg_tables(cls.spark, cls.test_settings)
 
+
     @classmethod
     def tearDownClass(cls):
         try:
             for key in ICEBERG_SCHEMAS:
-                cls.spark.sql(f"DROP TABLE IF EXISTS {sql_identifier(cls.test_settings.table(key))} PURGE")
+                table = cls.test_settings.table(key)
+
+                expected_location = (
+                    cls.test_settings.warehouse.rstrip("/")
+                    + "/"
+                    + table.split(".", 1)[1].replace(".", "/")
+                )
+
+                location_row = (
+                    cls.spark.sql(
+                        f"DESCRIBE TABLE EXTENDED {sql_identifier(table)}"
+                    )
+                    .where("col_name = 'Location'")
+                    .first()
+                )
+
+                if (
+                    not table.startswith(cls.settings.table(key) + "_test_")
+                    or location_row is None
+                    or location_row.data_type.rstrip("/") != expected_location
+                    or not expected_location.startswith("hdfs://")
+                ):
+                    raise StorageError(
+                        f"Unexpected test table location: {table}"
+                    )
+
+                cls.spark.sql(f"DROP TABLE {sql_identifier(table)}")
+
+                path = cls.spark._jvm.org.apache.hadoop.fs.Path(
+                    expected_location
+                )
+                fs = path.getFileSystem(
+                    cls.spark.sparkContext._jsc.hadoopConfiguration()
+                )
+
+                if fs.exists(path) and not fs.delete(path, True):
+                    raise StorageError(
+                        f"Failed to delete test directory: {expected_location}"
+                    )
         finally:
             cls.spark.stop()
 
