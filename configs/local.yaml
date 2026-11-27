@@ -1,3 +1,4 @@
+
 app:
   environment: local
   log_level: INFO
@@ -5,18 +6,18 @@ app:
 source:
   path: data/LD2011_2014.txt # File nguồn data
   delimiter: ";" # quy ước tách cột trong txt
-  decimal_separator: "," # quy ước số thấp phân 
+  decimal_separator: "," # quy ước số thấp phân
   input_unit: kW #đơn vị
   sample_minutes: 15 # độ dài khoảng đo
   customer_count: 50 # số lượng khạcgs hàng
   customer_ids: [] # id nếu có
 
 demo: # Phần này là thông tin về lần chạy demo
-  date: "2013-12-31" 
+  date: "2013-12-31"
   history_days: 60 # dữ liệu cần có đê dự đoán
   replay_days: 1 # phất dữ liệu demo trong 1 ngyaf
   extra_actual_hours: 1 # Phát thêm 1h để lấy dữ liệu nhằm đối chiều cới dữ liều dự báo
-  replay_sleep_seconds: 5 # Khoảng nghỉ để mô phỏng mỗi 15p 
+  replay_sleep_seconds: 5 # Khoảng nghỉ để mô phỏng mỗi 15p
   failure_policy: stop # lỗi thì dùng
 
 forecast:
@@ -28,14 +29,13 @@ forecast:
 # target_start = forecast_origin + target_delay_minutes
 # target_end   = target_start + target_duration_minutes
 
-
 features: # có thể thêm các dặc trưng khác nếu muốn
   rolling_hours: 24 # Trung  bình KW 24h trước
   previous_day_lag_days: 1 # Công suất điện 1 ngày trước
   previous_week_lag_days: 7 # CÔng suất điện 1 tuần trc
   missing_policy: block_prediction # thiếu đặc trung thì ko đoán đc
 
-training: # THông tin về huấn luyện. Phần này có thể tham khảo làm ngoài bài lab 
+training: # THông tin về huấn luyện. Phần này có thể tham khảo làm ngoài bài lab
   warmup_days: 7
   train_days: 39
   validation_days: 7
@@ -56,26 +56,26 @@ kafka:
   replication_factor: 1
   key_field: customer_id
 
-  streaming:
-    query_name: ingest # tên luồng xử lý + đường dẫn check point
-    trigger_seconds: 5 # nhịp xử lý min (vd đợt 1 xong trong 2s thì 5s mới run đợt 2, 8s mới xong thí giây thứ 9 run đợt 3  )
-    starting_offsets: #earliest ưu tiên lấy offset theo thứ tự
-    max_offsets_per_trigger: 5000 #khối lượng mess max trong 1 đợt
-    fail_on_data_loss: true # mất dữ liệu thì dừng 
+streaming:
+  query_name: ingest # tên luồng xử lý + đường dẫn check point
+  trigger_seconds: 5 # nhịp xử lý min (vd đợt 1 xong trong 2s thì 5s mới run đợt 2, 8s mới xong thí giây thứ 9 run đợt 3  )
+  starting_offsets: earliest # ưu tiên lấy offset theo thứ tự
+  max_offsets_per_trigger: 5000 #khối lượng mess max trong 1 đợt
+  fail_on_data_loss: true # mất dữ liệu thì dừng
 
 hdfs:
   root_uri: hdfs://namenode:8020/electricity # gốc lưu trữ
 
 iceberg:
   catalog: lakehouse #tên
-  database_env: ICEBERG_DATABASE 
+  database_env: ICEBERG_DATABASE
   user_env: ICEBERG_USER
   password_env: ICEBERG_PASSWORD
   tables:
     bronze: bronze.raw_events # raw data
     readings: silver.readings_15min # Số đo hợp lệ sau chống trùng nghiệp vụ.
     hourly: silver.consumption_hourly # Công suất theo giờ và thông tin độ đầy đủ.
-    features: gold.forecast_features  # Đặc trưng có origin và tham chiếu snapshot.
+    features: gold.forecast_features # Đặc trưng có origin và tham chiếu snapshot.
     quarantine: ops.quarantine_events # Bản ghi lỗi và lý do để điều tra.
 
 postgres:
