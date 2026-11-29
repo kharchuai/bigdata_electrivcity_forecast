@@ -1,10 +1,11 @@
-"""Shared event contract: source clock without a time zone, power in kW."""
+"""Shared event contract: 30-minute readings, source clock without a time zone, power in kW."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import math
+import re
 from typing import Any, Mapping
 
 READING_KEY = ("run_id", "customer_id", "reading_end")
@@ -28,6 +29,19 @@ def parse_timestamp(value: str | datetime) -> datetime:
         raise ContractError("Timestamp must be ISO-8601 without a time zone (no Z or offset)") from exc
 
 
+def _parse_reading_boundary(value: str | datetime) -> datetime:
+    if isinstance(value, str):
+        fraction = re.fullmatch(r"(.+[.,][0-9]{6})([0-9]+)", value)
+        if fraction:
+            # datetime has microsecond precision. Only excess zeros can be removed losslessly.
+            if fraction[2].strip("0"):
+                raise ContractError("Reading intervals must align to the 30-minute grid")
+            # For an extended time, the colon distinguishes a fraction from a date separator.
+            if ":" in fraction[1]:
+                value = fraction[1]
+    return parse_timestamp(value)
+
+
 @dataclass(frozen=True)
 class ReadingEvent:
     run_id: str
@@ -42,11 +56,12 @@ class ReadingEvent:
         for name in ("run_id", "customer_id", "source"):
             if not isinstance(getattr(self, name), str) or not getattr(self, name).strip():
                 raise ContractError(f"{name} must be a nonempty string")
-        start, end = parse_timestamp(self.interval_start), parse_timestamp(self.reading_end)
-        if end - start != timedelta(minutes=15):
-            raise ContractError("A reading must cover exactly 15 minutes")
-        if start.minute % 15 or start.second or start.microsecond:
-            raise ContractError("Reading intervals must align to the 15-minute grid")
+        start = _parse_reading_boundary(self.interval_start)
+        end = _parse_reading_boundary(self.reading_end)
+        if end - start != timedelta(minutes=30):
+            raise ContractError("A reading must cover exactly 30 minutes")
+        if start.minute % 30 or start.second or start.microsecond:
+            raise ContractError("Reading intervals must align to the 30-minute grid")
         if isinstance(self.power_kw, bool):
             raise ContractError("power_kw must be a finite number >= 0")
         try:

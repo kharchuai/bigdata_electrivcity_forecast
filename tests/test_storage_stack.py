@@ -12,9 +12,10 @@ from uuid import uuid4
 
 from electricity_forecast.config import load_config
 from electricity_forecast.metrics import finish_run, record_forecast_status, start_run, track_job
-from electricity_forecast.storage import (ICEBERG_SCHEMAS, StorageError, create_spark,
-    current_snapshot_id, init_iceberg_tables, init_postgres, merge_hourly, merge_readings,
-    postgres_connection, read_iceberg, sql_identifier)
+from electricity_forecast.storage import (ICEBERG_SCHEMAS, LONDON_READINGS_CONTRACT, LONDON_READINGS_PROPERTY,
+    StorageError, create_spark,
+    current_snapshot_id, iceberg_table_exists, init_iceberg_tables, init_postgres, merge_hourly, merge_readings,
+    postgres_connection, provision_london_readings, read_iceberg, sql_identifier)
 
 
 @unittest.skipUnless(os.environ.get("RUN_STACK_TESTS") == "1", "requires initialized Docker stack")
@@ -25,10 +26,10 @@ class StorageStackTests(unittest.TestCase):
         init_postgres(cls.settings)
         cls.spark = create_spark(cls.settings, "electricity-storage-tests")
         data = deepcopy(cls.settings.data)
-        suffix = "_test_" + uuid4().hex[:10]
-        data["iceberg"]["tables"] = {key: value + suffix for key, value in data["iceberg"]["tables"].items()}
+        cls.suffix = "_test_" + uuid4().hex[:10]
+        data["iceberg"]["tables"] = {key: value + cls.suffix for key, value in data["iceberg"]["tables"].items()}
         cls.test_settings = replace(cls.settings, data=data)
-        init_iceberg_tables(cls.spark, cls.test_settings)
+        init_iceberg_tables(cls.spark, cls.test_settings, test_suffix=cls.suffix)
 
 
     @classmethod
@@ -89,7 +90,7 @@ class StorageStackTests(unittest.TestCase):
 
     def readings(self, power=20.0, *, processed_at=None):
         start = datetime(2013, 12, 31, 8)
-        row = (self.run_id, "MT_001", start, start + timedelta(minutes=15), power,
+        row = (self.run_id, "MAC000002", start, start + timedelta(minutes=30), power,
                "fixture", "event_1", processed_at or datetime.now())
         return self.spark.createDataFrame([row], ICEBERG_SCHEMAS["readings"])
 
@@ -101,14 +102,46 @@ class StorageStackTests(unittest.TestCase):
 
     def test_iceberg_init_twice_preserves_existing_rows(self):
         merge_readings(self.spark, self.test_settings, self.readings())
-        init_iceberg_tables(self.spark, self.test_settings)
-        init_iceberg_tables(self.spark, self.test_settings)
+        init_iceberg_tables(self.spark, self.test_settings, test_suffix=self.suffix)
+        init_iceberg_tables(self.spark, self.test_settings, test_suffix=self.suffix)
         from pyspark.sql import functions as F
         rows = self.spark.table(self.test_settings.table("readings")).where(F.col("run_id") == self.run_id).collect()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].power_kw, 20.0)
-        self.assertEqual(rows[0].reading_end, datetime(2013, 12, 31, 8, 15))
+        self.assertEqual(rows[0].reading_end, datetime(2013, 12, 31, 8, 30))
         self.assertIsNone(rows[0].reading_end.tzinfo)
+
+    def test_london_readings_contract_and_legacy_isolation(self):
+        legacy = f"{self.settings['iceberg']['catalog']}.silver.readings_15min"
+
+        def legacy_metadata():
+            if not iceberg_table_exists(self.spark, legacy):
+                return None
+            iceberg = self.spark._jvm.org.apache.iceberg
+            table = iceberg.spark.Spark3Util.loadIcebergTable(self.spark._jsparkSession, sql_identifier(legacy))
+            table.refresh()
+            return table.location(), iceberg.TableUtil.metadataFileLocation(table)
+
+        before = legacy_metadata()
+        result = provision_london_readings(self.spark, self.test_settings, test_suffix=self.suffix)
+        self.assertEqual(result["table"], self.test_settings.table("readings"))
+        self.assertEqual(result["contract"], LONDON_READINGS_CONTRACT)
+        self.assertEqual(result["location"], f"{self.test_settings.warehouse}/silver/readings_30min{self.suffix}")
+        self.assertEqual(legacy_metadata(), before)
+
+    def test_london_provisioning_refuses_to_relabel_an_existing_table(self):
+        table = sql_identifier(self.test_settings.table("readings"))
+        try:
+            self.spark.sql(f"ALTER TABLE {table} UNSET TBLPROPERTIES ('{LONDON_READINGS_PROPERTY}')")
+            for verify_only in (False, True):
+                with self.subTest(verify_only=verify_only), self.assertRaisesRegex(StorageError, "contract metadata"):
+                    provision_london_readings(
+                        self.spark, self.test_settings, test_suffix=self.suffix, verify_only=verify_only,
+                    )
+        finally:
+            self.spark.sql(
+                f"ALTER TABLE {table} SET TBLPROPERTIES ('{LONDON_READINGS_PROPERTY}'='{LONDON_READINGS_CONTRACT}')"
+            )
 
     def test_duplicate_batch_and_retry_preserve_first_value(self):
         frame = self.readings()
@@ -134,23 +167,30 @@ class StorageStackTests(unittest.TestCase):
         snapshot = current_snapshot_id(self.spark, table)
         count = read_iceberg(self.spark, table, snapshot).count()
         from pyspark.sql import functions as F
-        other = self.readings().withColumn("customer_id", F.lit("MT_002"))
+        other = self.readings().withColumn("customer_id", F.lit("MAC000003"))
         merge_readings(self.spark, self.test_settings, other)
         self.assertEqual(read_iceberg(self.spark, table, snapshot).count(), count)
         self.assertEqual(read_iceberg(self.spark, table).count(), count + 1)
 
     def test_hourly_progresses_to_complete_without_regression(self):
         start = datetime(2013, 12, 31, 8)
+        ends = [start + timedelta(minutes=30), start + timedelta(hours=1)]
+
         def hourly(count, value):
-            row = (self.run_id, "MT_001", start, start + timedelta(hours=1), value, count,
-                   "COMPLETE" if count == 4 else "WAITING_FOR_DATA",
-                   [] if count == 4 else [start + timedelta(minutes=45)],
+            # Step 07 will compute count and missing slots. This test exercises only storage transitions.
+            row = (self.run_id, "MAC000002", start, ends[-1], value, count,
+                   "COMPLETE" if count == 2 else "WAITING_FOR_DATA", ends[count:],
                    1, datetime.now())
             return self.spark.createDataFrame([row], ICEBERG_SCHEMAS["hourly"])
-        merge_hourly(self.spark, self.test_settings, hourly(3, None))
-        merge_hourly(self.spark, self.test_settings, hourly(4, 25.0))
-        merge_hourly(self.spark, self.test_settings, hourly(4, 25.0))
-        for frame in (hourly(3, None), hourly(4, 26.0)):
+
+        table = self.test_settings.table("hourly")
+        for count, value in ((0, None), (1, None), (2, 25.0), (2, 25.0)):
+            merge_hourly(self.spark, self.test_settings, hourly(count, value))
+            rows = self.spark.table(table).where(f"run_id = '{self.run_id}'").collect()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual((rows[0].sample_count, rows[0].hourly_avg_kw, rows[0].status, rows[0].missing_intervals),
+                             (count, value, "COMPLETE" if count == 2 else "WAITING_FOR_DATA", ends[count:]))
+        for frame in (hourly(0, None), hourly(1, None), hourly(2, 26.0)):
             with self.assertRaisesRegex(StorageError, "overwrite completed"):
                 merge_hourly(self.spark, self.test_settings, frame)
 

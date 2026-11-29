@@ -4,20 +4,22 @@ app:
   log_level: INFO
 
 source:
-  path: data/LD2011_2014.txt # File nguồn data
-  delimiter: ";" # quy ước tách cột trong txt
-  decimal_separator: "," # quy ước số thấp phân
-  input_unit: kW #đơn vị
-  sample_minutes: 15 # độ dài khoảng đo
-  customer_count: 50 # số lượng khạcgs hàng
-  customer_ids: [] # id nếu có
+  dataset: low_carbon_london
+  path: "data/london/Small LCL Data"
+  file_glob: "LCL-June2015v2_*.csv"
+  delimiter: ","
+  decimal_separator: "."
+  input_unit: kWh
+  sample_minutes: 30
+  customer_count: 50
+  customer_ids: []
 
 demo: # Phần này là thông tin về lần chạy demo
   date: "2013-12-31"
   history_days: 60 # dữ liệu cần có đê dự đoán
   replay_days: 1 # phất dữ liệu demo trong 1 ngyaf
   extra_actual_hours: 1 # Phát thêm 1h để lấy dữ liệu nhằm đối chiều cới dữ liều dự báo
-  replay_sleep_seconds: 5 # Khoảng nghỉ để mô phỏng mỗi 15p
+  replay_sleep_seconds: 5 # Khoảng nghỉ khi phát lại từng bước
   failure_policy: stop # lỗi thì dùng
 
 forecast:
@@ -73,7 +75,7 @@ iceberg:
   password_env: ICEBERG_PASSWORD
   tables:
     bronze: bronze.raw_events # raw data
-    readings: silver.readings_15min # Số đo hợp lệ sau chống trùng nghiệp vụ.
+    readings: silver.readings_30min # Số đo London 30 phút sau chống trùng nghiệp vụ.
     hourly: silver.consumption_hourly # Công suất theo giờ và thông tin độ đầy đủ.
     features: gold.forecast_features # Đặc trưng có origin và tham chiếu snapshot.
     quarantine: ops.quarantine_events # Bản ghi lỗi và lý do để điều tra.
