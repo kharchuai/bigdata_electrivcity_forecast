@@ -15,9 +15,9 @@ source:
   customer_ids: []
 
 demo: # Phần này là thông tin về lần chạy demo
-  date: "2013-12-31"
-  history_days: 60 # dữ liệu cần có đê dự đoán
-  replay_days: 1 # phất dữ liệu demo trong 1 ngyaf
+  date: "2012-11-02" # cutoff đầu tiên sau lịch sử train/validation/test
+  end_date: "2014-02-28" # kết thúc không bao gồm; giữ ngày cuối để lấy actual
+  history_days: 367 # warmup + train + validation + test
   extra_actual_hours: 1 # Phát thêm 1h để lấy dữ liệu nhằm đối chiều cới dữ liều dự báo
   replay_sleep_seconds: 5 # Khoảng nghỉ khi phát lại từng bước
   failure_policy: stop # lỗi thì dùng
@@ -39,13 +39,14 @@ features: # có thể thêm các dặc trưng khác nếu muốn
 
 training: # THông tin về huấn luyện. Phần này có thể tham khảo làm ngoài bài lab
   warmup_days: 7
-  train_days: 39
-  validation_days: 7
-  test_days: 7
-  algorithm: gbt_regressor
-  max_iter: 20
-  max_depth: 5
-  seed: 42
+  train_days: 240 # khoảng 8 tháng
+  validation_days: 60 # khoảng 2 tháng
+  test_days: 60 # khoảng 2 tháng
+  algorithm: spark_xgboost # Model duy nhất cho một lần retrain; notebook chọn model qua ablation.
+  params:
+    max_depth: 6
+    min_child_weight: 5.0
+    reg_lambda: 1.0
   publication_rule: report_only
 
 model:

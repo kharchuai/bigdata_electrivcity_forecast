@@ -47,6 +47,13 @@ class ConfigurationTests(unittest.TestCase):
                 "customer_count": 50,
                 "customer_ids": [],
             })
+            self.assertEqual(settings["demo"]["date"], "2012-11-02")
+            self.assertEqual(settings["demo"]["end_date"], "2014-02-28")
+            self.assertEqual(
+                tuple(settings["training"][key] for key in ("warmup_days", "train_days", "validation_days", "test_days")),
+                (7, 240, 60, 60),
+            )
+            self.assertEqual(settings["demo"]["history_days"], 367)
             self.assertIs(type(settings["source"]["sample_minutes"]), int)
             source_path = settings.path(settings["source"]["path"])
             self.assertEqual(source_path, settings.project_root / "data" / "london" / "Small LCL Data")
@@ -65,6 +72,13 @@ class ConfigurationTests(unittest.TestCase):
     def test_wrong_training_split(self):
         self.data["training"]["train_days"] += 1
         with self.assertRaisesRegex(ConfigError, "history_days"):
+            validate_config(self.data)
+
+    def test_training_configuration_selects_one_supported_cpu_estimator(self):
+        self.assertEqual(self.settings["training"]["algorithm"], "spark_xgboost")
+        self.assertEqual(self.settings["training"]["params"]["max_depth"], 6)
+        self.data["training"]["algorithm"] = "random_forest"
+        with self.assertRaisesRegex(ConfigError, "training.algorithm"):
             validate_config(self.data)
 
     def test_duplicate_customers(self):
@@ -86,6 +100,11 @@ class ConfigurationTests(unittest.TestCase):
     def test_invalid_calendar_date_rejected(self):
         self.data["demo"]["date"] = "2013-02-30"
         with self.assertRaisesRegex(ConfigError, "demo.date"):
+            validate_config(self.data)
+
+    def test_demo_end_date_must_follow_start_date(self):
+        self.data["demo"]["end_date"] = self.data["demo"]["date"]
+        with self.assertRaisesRegex(ConfigError, "demo.end_date"):
             validate_config(self.data)
 
     def test_late_origin_requires_extra_actual_hour(self):

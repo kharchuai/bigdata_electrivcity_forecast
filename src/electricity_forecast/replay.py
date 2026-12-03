@@ -51,10 +51,11 @@ class HistoryWindow:
     def from_settings(cls, settings: Settings) -> HistoryWindow:
         demo = settings["demo"]
         demo_start = datetime.combine(date.fromisoformat(demo["date"]), time())
-        replay_end = demo_start + timedelta(days=demo["replay_days"])
+        replay_end = datetime.combine(date.fromisoformat(demo["end_date"]), time())
+        replay_days = (replay_end - demo_start).days
         forecast = settings["forecast"]
         last_origin = demo_start + timedelta(
-            days=demo["replay_days"] - 1,
+            days=replay_days - 1,
             minutes=(forecast["origin_count"] - 1) * forecast["origin_step_minutes"],
         )
         actual_end = replay_end + timedelta(hours=demo["extra_actual_hours"])
@@ -235,14 +236,14 @@ def _coverage(frame: Any, window: HistoryWindow) -> list[dict[str, Any]]:
 def _select_customers(
     coverage: list[dict[str, Any]], requested: list[str], count: int,
 ) -> list[str]:
-    eligible = sorted(row["customer_id"] for row in coverage if not any(row["missing_slots"].values()))
+    eligible = sorted(row["customer_id"] for row in coverage if row["missing_slots"]["history"] == 0)
     if requested:
         missing = sorted(set(requested) - set(eligible))
         if missing:
-            raise StorageError(f"Requested demo households with insufficient coverage: {', '.join(missing)}")
+            raise StorageError(f"Requested households with insufficient historical coverage: {', '.join(missing)}")
         return sorted(requested)
     if len(eligible) < count:
-        raise StorageError(f"Only {len(eligible)} households have full history/replay/actual coverage; need {count}")
+        raise StorageError(f"Only {len(eligible)} households have complete historical coverage; need {count}")
     return eligible[:count]
 
 

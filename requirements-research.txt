@@ -1,0 +1,8 @@
+# Install in a research notebook environment; production services do not use this file.
+jupyterlab
+matplotlib
+numpy
+optuna==4.8.0
+pandas
+pyarrow
+seaborn

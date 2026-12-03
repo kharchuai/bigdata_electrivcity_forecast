@@ -105,7 +105,7 @@ Service `hdfs-init` tạo các thư mục sau dưới `hdfs.root_uri`:
 hdfs://namenode:8020/electricity/
 ├── source/         # dành cho bản nguồn/checksum; chưa có code nạp nguồn
 ├── warehouse/      # file dữ liệu và metadata của bảng Iceberg
-├── models/         # dành cho model; chưa có code lưu model
+├── models/         # model Spark đã retrain, lưu theo version bất biến
 ├── checkpoints/    # dành cho tiến độ streaming; stream chưa triển khai
 └── spark-events/   # Spark event log, được create_spark() cấu hình sử dụng
 ```
@@ -419,10 +419,26 @@ Snapshot ID thuộc từng bảng, không phải một phiên bản chung cho to
 | Hạ tầng | Compose cho PostgreSQL, HDFS, Kafka, môi trường Spark; helper tạo thư mục/topic. | Không khẳng định dịch vụ đang chạy hoặc dữ liệu hiện có nếu chưa kiểm tra runtime. |
 | Bảng Iceberg | 5 schema, partition, khởi tạo, đọc theo snapshot, hàm MERGE. | Chưa có job nguồn và xử lý thực tế gọi xuyên suốt các hàm này. |
 | PostgreSQL | 5 bảng, PK/FK/CHECK/index; hàm ghi run/job/forecast status. | Chưa có hàm ứng dụng ghi prediction/actual và luồng nối model. |
-| Nguồn/Kafka/Silver/Gold/ML | Đã có hợp đồng `ReadingEvent` và quy ước dữ liệu. | `replay.py`, `stream.py`, `processing.py`, `features.py`, `ml.py` đang rỗng. |
+| Nguồn/Kafka/Silver/Gold/ML | London history/replay, xử lý hourly, tạo features, time split, retrain estimator cấu hình và lưu artifact versioned. | `stream.py` và luồng inference/prediction vẫn chưa được triển khai; retrain không tự promote artifact. |
 | dbt | Có tên file/thư mục khung. | Các file dbt đang rỗng; chưa tạo schema/bảng/view `reporting`. |
-| Airflow | Có file DAG khung. | `dags/pipeline.py` đang rỗng; Compose hiện chưa dựng Airflow/database metadata Airflow. |
+| Airflow | Có DAG lịch retrain lịch sử theo quý. | Compose chưa dựng scheduler/worker Airflow; DAG chưa được chạy trên hạ tầng. |
 | Kiểm tra | Có test local, test PostgreSQL và test cả stack theo biến môi trường bật riêng. | Test có trong repo không đồng nghĩa đã chạy thành công trên hạ tầng hiện tại. |
+
+### Retrain model
+
+Notebook `notebooks/01_london_eda.ipynb` giữ phần EDA trên tối đa 5.000 dòng và chạy ablation giữa Spark GBT với Spark XGBoost bằng Optuna. Cả hai dùng cùng snapshot, feature logic và time split; Optuna chọn theo validation MAE, không dùng test để tune. Model chọn sau study được đặt thành `training.algorithm` và `training.params` trong cấu hình; mỗi lệnh retrain chỉ fit model đó.
+
+```powershell
+docker compose build spark
+docker compose run --rm --no-deps runner python3 -m electricity_forecast retrain-model `
+  --run-id <successful-load-history-run> `
+  --hourly-snapshot-id <pinned-hourly-snapshot> `
+  --cutoff 2012-11-02T00:00:00
+```
+
+Timeline dùng lịch sử từ `2011-11-01`: warmup 7 ngày, train 240 ngày (~8 tháng), validation 60 ngày và test 60 ngày. Demo replay bắt đầu `2012-11-02`, kết thúc trước `2014-02-28`; mỗi cutoff dùng dữ liệu trước cutoff và window 367 ngày.
+
+`dags/pipeline.py` mô phỏng retrain mỗi ba tháng tại các cutoff `2013-02-02`, `2013-05-02`, `2013-08-02`, `2013-11-02` và `2014-02-02`. DAG lấy `run_id` từ Airflow Variable `LOW_CARBON_LONDON_RUN_ID` và snapshot từ `LOW_CARBON_LONDON_HOURLY_SNAPSHOT_ID`. Cần cấu hình hai Variable này, cài Airflow và triển khai worker có source/dependencies, Spark và quyền truy cập HDFS/PostgreSQL. DAG có `catchup=True` và ngày kết thúc lịch sử; đây là backfill mô phỏng trên bộ dữ liệu kết thúc năm 2014, không phải lịch live chạy theo thời gian hiện tại. Compose hiện chưa cung cấp Airflow scheduler/worker. Drift detection, promotion tự động và pipeline inference vẫn chưa được triển khai.
 
 Không tính bảng nội bộ JDBC catalog vào 5 bảng nghiệp vụ. Các bảng catalog do thư viện Iceberg quản lý, không được `001_initial.sql` định nghĩa; tài liệu này không tự chốt schema nội bộ khi chưa kiểm kê runtime.
 

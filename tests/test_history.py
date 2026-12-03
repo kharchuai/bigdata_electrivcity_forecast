@@ -36,10 +36,11 @@ def fixture_csv(directory, index, lines):
 class HistoryContractTests(unittest.TestCase):
     def test_default_windows_use_reading_ends_and_cover_last_target(self):
         window = HistoryWindow.from_settings(load_config())
-        self.assertEqual(window.start, datetime(2013, 11, 1))
-        self.assertEqual(window.demo_start, datetime(2013, 12, 31))
-        self.assertEqual(window.actual_end, datetime(2014, 1, 1, 1))
-        self.assertEqual(window.expected_counts(), {"history": 2880, "replay": 48, "actual": 2})
+        self.assertEqual(window.start, datetime(2011, 11, 1))
+        self.assertEqual(window.demo_start, datetime(2012, 11, 2))
+        self.assertEqual(window.replay_end, datetime(2014, 2, 28))
+        self.assertEqual(window.actual_end, datetime(2014, 2, 28, 1))
+        self.assertEqual(window.expected_counts(), {"history": 17616, "replay": 23184, "actual": 2})
         self.assertIsNone(window.scope(window.start, after_second=False))
         self.assertEqual(window.scope(window.demo_start, after_second=False), "history")
         self.assertEqual(window.scope(window.demo_start, after_second=True), "replay")
@@ -49,24 +50,24 @@ class HistoryContractTests(unittest.TestCase):
 
     def test_reads_exact_bytes_and_preserves_invalid_rows(self):
         with tempfile.TemporaryDirectory() as folder:
+            window = HistoryWindow.from_settings(load_config())
             path = fixture_csv(folder, 1, [
-                "MAC000002,Std,2013-11-01 00:00:00.0000000, 0",
-                "MAC000002,Std,2013-11-01 00:30:00.0000000, 0 ",
-                "MAC000002,Std,2013-11-01 01:00:00.0000001, Null",
+                f"MAC000002,Std,{window.start}.0000000, 0",
+                f"MAC000002,Std,{window.start + timedelta(minutes=30)}.0000000, 0 ",
+                f"MAC000002,Std,{window.start + timedelta(hours=1)}.0000001, Null",
                 "MAC000002,Std,bad,NaN",
                 'MAC000002,Std,"',
-                "MAC000002,Std,2013-12-31 00:00:00.0000001, 3",
+                f"MAC000002,Std,{window.demo_start}.0000001, 3",
             ])
             source, = source_manifest(Path(folder), PATTERN)
             self.assertEqual(source.sha256, hashlib.sha256(path.read_bytes()).hexdigest())
             self.assertEqual(source.size, path.stat().st_size)
-            window = HistoryWindow.from_settings(load_config())
             zero, invalid, bad_time, malformed, after_midnight, summary = list(
                 _scan_file(source, directory=folder, window=window),
             )
             self.assertEqual(zero[2], 3)
             self.assertEqual(zero[5][3], " 0 ")
-            self.assertEqual(zero[6:10], (datetime(2013, 11, 1, 0, 30), "0", [], "history"))
+            self.assertEqual(zero[6:10], (window.start + timedelta(minutes=30), "0", [], "history"))
             self.assertEqual(invalid[8], ["OFF_GRID_TIMESTAMP", "MISSING_ENERGY"])
             self.assertEqual(bad_time[8:10], (["INVALID_TIMESTAMP", "NONFINITE_ENERGY"], "unclassified"))
             self.assertIn("INVALID_CSV_RECORD", malformed[8])
@@ -92,10 +93,12 @@ class HistoryContractTests(unittest.TestCase):
                              ("1,5", "INVALID_ENERGY"), ("1e999", "ENERGY_OUT_OF_RANGE")):
             self.assertEqual(_energy_key(value), (None, issue))
 
-    def test_demo_cohort_uses_all_three_windows_and_stable_order(self):
+    def test_demo_cohort_uses_history_coverage_and_stable_order(self):
         coverage = [
-            {"customer_id": customer, "missing_slots": {"history": 0, "replay": 0, "actual": missing}}
-            for customer, missing in (("MAC000010", 0), ("MAC000001", 1), ("MAC000002", 0))
+            {"customer_id": customer, "missing_slots": {"history": history, "replay": replay, "actual": 2}}
+            for customer, history, replay in (
+                ("MAC000010", 0, 10), ("MAC000001", 1, 0), ("MAC000002", 0, 0),
+            )
         ]
         self.assertEqual(_select_customers(coverage, [], 1), ["MAC000002"])
         self.assertEqual(_select_customers(coverage, ["MAC000010"], 1), ["MAC000010"])
@@ -152,7 +155,8 @@ class HistoryStackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="London fixture ") as folder:
             data = deepcopy(base.data)
             data["source"].update(path=folder, customer_count=1)
-            data["demo"]["history_days"] = 10
+            data["demo"].update(history_days=10, end_date="2014-01-01")
+            data["source"]["customer_ids"] = ["MAC000002"]
             data["training"].update(train_days=1, validation_days=1, test_days=1)
             data["hdfs"]["root_uri"] = test_root
             data["iceberg"]["tables"]["bronze"] = table.split(".", 1)[1]

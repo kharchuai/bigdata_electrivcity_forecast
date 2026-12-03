@@ -123,14 +123,14 @@ def validate_config(data: Any) -> None:
         "app": ("environment", "log_level"),
         "source": ("dataset", "path", "file_glob", "delimiter", "decimal_separator", "input_unit",
                    "sample_minutes", "customer_count", "customer_ids"),
-        "demo": ("date", "history_days", "replay_days", "extra_actual_hours",
+        "demo": ("date", "end_date", "history_days", "extra_actual_hours",
                  "replay_sleep_seconds", "failure_policy"),
         "forecast": ("first_origin", "origin_count", "origin_step_minutes",
                      "target_delay_minutes", "target_duration_minutes"),
         "features": ("rolling_hours", "previous_day_lag_days", "previous_week_lag_days",
                      "missing_policy"),
         "training": ("warmup_days", "train_days", "validation_days", "test_days",
-                     "algorithm", "max_iter", "max_depth", "seed", "publication_rule"),
+                     "algorithm", "params", "publication_rule"),
         "model": ("version",),
         "kafka": ("bootstrap_servers_env", "topic", "partitions", "replication_factor", "key_field"),
         "streaming": ("query_name", "trigger_seconds", "starting_offsets",
@@ -160,13 +160,13 @@ def validate_config(data: Any) -> None:
         "source.dataset": "low_carbon_london", "source.file_glob": "LCL-June2015v2_*.csv",
         "source.delimiter": ",", "source.decimal_separator": ".",
         "source.input_unit": "kWh", "source.sample_minutes": 30,
-        "demo.replay_days": 1, "demo.failure_policy": "stop",
+        "demo.failure_policy": "stop",
         "forecast.first_origin": "00:00", "forecast.origin_count": 24,
         "forecast.origin_step_minutes": 60, "forecast.target_delay_minutes": 60,
         "forecast.target_duration_minutes": 60,
         "features.missing_policy": "block_prediction", "kafka.key_field": "customer_id",
         "postgres.forecast_schema": "forecast", "postgres.ops_schema": "ops",
-        "training.algorithm": "gbt_regressor", "training.publication_rule": "report_only",
+        "training.publication_rule": "report_only",
     }
     for dotted, expected in fixed.items():
         section, key = dotted.split(".")
@@ -182,7 +182,7 @@ def validate_config(data: Any) -> None:
     for section, keys in {
         "source": ("customer_count",), "demo": ("history_days",),
         "features": ("rolling_hours", "previous_day_lag_days", "previous_week_lag_days"),
-        "training": ("warmup_days", "train_days", "validation_days", "test_days", "max_iter", "max_depth"),
+        "training": ("warmup_days", "train_days", "validation_days", "test_days"),
         "kafka": ("partitions", "replication_factor"),
         "streaming": ("trigger_seconds", "max_offsets_per_trigger"),
         "spark": ("shuffle_partitions",),
@@ -191,7 +191,11 @@ def validate_config(data: Any) -> None:
     }.items():
         for key in keys:
             _number(data[section][key], f"{section}.{key}", minimum=1)
-    _number(data["training"]["seed"], "training.seed")
+    training = data["training"]
+    if training["algorithm"] not in ("spark_gbt", "spark_xgboost"):
+        raise ConfigError("training.algorithm must be spark_gbt or spark_xgboost")
+    if not isinstance(training["params"], dict):
+        raise ConfigError("training.params must be a mapping")
     _number(data["demo"]["extra_actual_hours"], "demo.extra_actual_hours", minimum=1)
     _number(data["demo"]["replay_sleep_seconds"], "demo.replay_sleep_seconds", integer=False)
     for key in ("warmup_runs", "recovery_pause_seconds", "catchup_backlog_threshold"):
@@ -222,7 +226,6 @@ def validate_config(data: Any) -> None:
         raise ConfigError("source.customer_ids must be a list of nonempty strings")
     if len(set(ids)) != len(ids) or (ids and len(ids) != data["source"]["customer_count"]):
         raise ConfigError("customer_ids must be unique and match customer_count")
-    training = data["training"]
     if sum(training[k] for k in ("warmup_days", "train_days", "validation_days", "test_days")) != data["demo"]["history_days"]:
         raise ConfigError("history_days must equal warmup_days + train_days + validation_days + test_days")
     warmup = max(data["features"]["previous_day_lag_days"], data["features"]["previous_week_lag_days"],
@@ -246,12 +249,16 @@ def validate_config(data: Any) -> None:
     topic = data["kafka"]["topic"]
     if not isinstance(topic, str) or not re.fullmatch(r"[a-zA-Z0-9._-]{1,249}", topic) or topic in (".", ".."):
         raise ConfigError("Invalid Kafka topic name")
-    try:
-        if not isinstance(data["demo"]["date"], str):
-            raise ValueError("date must be quoted in YAML")
-        date.fromisoformat(data["demo"]["date"])
-    except (ValueError, TypeError) as exc:
-        raise ConfigError("Invalid demo.date; use a quoted YYYY-MM-DD date") from exc
+    dates = {}
+    for key in ("date", "end_date"):
+        try:
+            if not isinstance(data["demo"][key], str):
+                raise ValueError("date must be quoted in YAML")
+            dates[key] = date.fromisoformat(data["demo"][key])
+        except (ValueError, TypeError) as exc:
+            raise ConfigError(f"Invalid demo.{key}; use a quoted YYYY-MM-DD date") from exc
+    if dates["end_date"] <= dates["date"]:
+        raise ConfigError("demo.end_date must be later than demo.date")
 
 
 def load_config(

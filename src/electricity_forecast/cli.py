@@ -23,6 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("provision-london-iceberg", "Provision the London readings table after PostgreSQL migration"),
         ("load-history", "Archive London source CSVs and load historical readings into Bronze"),
         ("process-history", "Validate a London Bronze batch and merge Silver readings and hourly power"),
+        ("retrain-model", "Retrain the configured model and publish a versioned HDFS artifact"),
     ):
         command = commands.add_parser(name, help=description)
         command.add_argument("--config", default="configs/local.yaml", help="YAML path relative to the project root")
@@ -38,6 +39,10 @@ def build_parser() -> argparse.ArgumentParser:
         elif name == "process-history":
             command.add_argument("--run-id", required=True, help="Active run with successful load-history")
             command.add_argument("--bronze-snapshot-id", type=int, help="Require this snapshot as the latest successful load")
+        elif name == "retrain-model":
+            command.add_argument("--run-id", required=True, help="Successful London history run")
+            command.add_argument("--hourly-snapshot-id", type=int, required=True, help="Pinned hourly Iceberg snapshot")
+            command.add_argument("--cutoff", required=True, help="Exclusive training cutoff as YYYY-MM-DDTHH:MM:SS")
     return parser
 
 
@@ -100,6 +105,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             spark = create_spark(settings, "electricity-process-history")
             try:
                 result = process_history(spark, settings, args.run_id, bronze_snapshot_id=args.bronze_snapshot_id)
+                print(json.dumps(result, indent=2))
+            finally:
+                spark.stop()
+        elif args.command == "retrain-model":
+            from .ml import retrain_model
+            from .storage import create_spark
+
+            settings.validate_connections()
+            spark = create_spark(settings, "electricity-retrain-model")
+            try:
+                result = retrain_model(
+                    spark, settings, args.run_id, cutoff=args.cutoff,
+                    hourly_snapshot_id=args.hourly_snapshot_id,
+                )
                 print(json.dumps(result, indent=2))
             finally:
                 spark.stop()

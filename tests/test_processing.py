@@ -47,7 +47,8 @@ class HistoryProcessingContractTests(unittest.TestCase):
         self.window = HistoryWindow.from_settings(self.settings)
         self.source_dir = f"{self.settings.hdfs_root}/source/low_carbon_london/archives/" + "a" * 64 + "/csv"
 
-    def read(self, stamp="2013-12-31 00:00:00.0000000", energy=" 0.6 ", **options):
+    def read(self, stamp=None, energy=" 0.6 ", **options):
+        stamp = stamp or f"{self.window.demo_start:%Y-%m-%d %H:%M:%S}.0000000"
         return self.parse(bronze_row("demo", self.source_dir, 2, stamp, energy, **options))
 
     def parse(self, row):
@@ -66,14 +67,16 @@ class HistoryProcessingContractTests(unittest.TestCase):
         for value, issue in (("Null", "MISSING_ENERGY"), ("NaN", "NONFINITE_ENERGY"), ("-1", "NEGATIVE_ENERGY"),
                              ("Infinity", "NONFINITE_ENERGY"), ("oops", "INVALID_ENERGY")):
             self.assertEqual(self.read(energy=value), (None, None, [issue]))
-        self.assertEqual(self.read(stamp="2013-12-30 23:30:00.0000001")[2], ["OFF_GRID_TIMESTAMP"])
-        self.assertEqual(self.read(stamp="2013-12-31 00:30:00.0000000")[2], ["OUTSIDE_HISTORY_WINDOW"])
+        off_grid = self.window.demo_start - timedelta(minutes=30)
+        outside = self.window.demo_start + timedelta(minutes=30)
+        self.assertEqual(self.read(stamp=f"{off_grid}.0000001")[2], ["OFF_GRID_TIMESTAMP"])
+        self.assertEqual(self.read(stamp=f"{outside}.0000000")[2], ["OUTSIDE_HISTORY_WINDOW"])
         self.assertEqual(self.read(customer="MAC000003")[2], ["OUTSIDE_HISTORY_COHORT"])
 
     def test_quarantine_preserves_source_errors_and_checks_structure(self):
         self.assertEqual(self.read(stamp="invalid", scope="unclassified", issues=("INVALID_TIMESTAMP",))[2],
                          ["INVALID_TIMESTAMP"])
-        row = bronze_row("demo", self.source_dir, 2, "2013-12-30 21:00:00.0000000", "1")
+        row = bronze_row("demo", self.source_dir, 2, f"{self.window.start + timedelta(hours=1)}.0000000", "1")
         row.raw_payload = "{"
         self.assertEqual(self.parse(row)[2], ["INVALID_BRONZE_PAYLOAD"])
         row.source_file = "hdfs://namenode:8020/not-this-archive/LCL-June2015v2_0.csv"
@@ -100,7 +103,7 @@ class HistoryProcessingStackTests(unittest.TestCase):
         self.addCleanup(self.spark.stop)
         data = deepcopy(self.base.data)
         data["source"]["customer_count"] = 1
-        data["demo"]["history_days"] = 10
+        data["demo"].update(history_days=10, end_date="2013-06-02")
         data["training"].update(train_days=1, validation_days=1, test_days=1)
         for key in ("bronze", "readings", "hourly", "quarantine"):
             data["iceberg"]["tables"][key] += "_" + self.run_id
