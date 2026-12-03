@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS forecast.actual_hourly (
     hour_start timestamp without time zone NOT NULL,
     hour_end timestamp without time zone NOT NULL,
     actual_kw double precision NOT NULL CHECK (actual_kw >= 0 AND actual_kw < 'Infinity'::float8),
-    sample_count integer NOT NULL CHECK (sample_count = 4),
+    sample_count integer NOT NULL CONSTRAINT actual_hourly_sample_count_check CHECK (sample_count = 2),
     source_table text NOT NULL,
     source_snapshot_id bigint NOT NULL,
     updated_at timestamp without time zone NOT NULL DEFAULT LOCALTIMESTAMP,

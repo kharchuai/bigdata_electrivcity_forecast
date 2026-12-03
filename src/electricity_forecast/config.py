@@ -121,7 +121,7 @@ def _number(value: Any, key: str, *, minimum: float = 0, integer: bool = True) -
 def validate_config(data: Any) -> None:
     required = {
         "app": ("environment", "log_level"),
-        "source": ("path", "delimiter", "decimal_separator", "input_unit",
+        "source": ("dataset", "path", "file_glob", "delimiter", "decimal_separator", "input_unit",
                    "sample_minutes", "customer_count", "customer_ids"),
         "demo": ("date", "history_days", "replay_days", "extra_actual_hours",
                  "replay_sleep_seconds", "failure_policy"),
@@ -157,7 +157,9 @@ def validate_config(data: Any) -> None:
                 raise ConfigError(f"Missing configuration key: {section}.{key}")
 
     fixed = {
-        "source.input_unit": "kW", "source.sample_minutes": 15,
+        "source.dataset": "low_carbon_london", "source.file_glob": "LCL-June2015v2_*.csv",
+        "source.delimiter": ",", "source.decimal_separator": ".",
+        "source.input_unit": "kWh", "source.sample_minutes": 30,
         "demo.replay_days": 1, "demo.failure_policy": "stop",
         "forecast.first_origin": "00:00", "forecast.origin_count": 24,
         "forecast.origin_step_minutes": 60, "forecast.target_delay_minutes": 60,
@@ -202,13 +204,11 @@ def validate_config(data: Any) -> None:
             _number(value, f"benchmark.{key}", minimum=1)
     if type(data["streaming"]["fail_on_data_loss"]) is not bool:
         raise ConfigError("streaming.fail_on_data_loss must be true or false")
-    for section, key in (("source", "path"), ("source", "delimiter"), ("source", "decimal_separator"),
+    for section, key in (("source", "path"),
                          ("streaming", "query_name"), ("benchmark", "output_dir"),
                          ("dbt", "project_dir"), ("dbt", "profiles_dir")):
         if not isinstance(data[section][key], str) or not data[section][key].strip():
             raise ConfigError(f"{section}.{key} must be a nonempty string")
-    if len(data["source"]["delimiter"]) != 1 or data["source"]["decimal_separator"] not in (".", ","):
-        raise ConfigError("Source delimiter must be one character; decimal separator must be . or ,")
     if data["app"]["log_level"] not in ("DEBUG", "INFO", "WARNING", "ERROR"):
         raise ConfigError("app.log_level must be DEBUG, INFO, WARNING or ERROR")
     if data["streaming"]["starting_offsets"] not in ("earliest", "latest"):
