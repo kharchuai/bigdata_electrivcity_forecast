@@ -16,10 +16,10 @@ Airflow → điều phối các lệnh train và forecast
 
 Cài **Git**, **Docker Desktop** (Linux containers, Docker Compose V2) và **Python 3.10–3.12**. Máy x86-64 là môi trường đã dùng để kiểm chứng. Lần đầu cần Internet để Docker tải base image và Apache Hadoop, Spark tải JAR, pip tải thư viện. Dành đủ bộ nhớ cho Docker và dung lượng trống cho image/volume. Khi chạy thêm Airflow, ưu tiên chạy demo và benchmark nối tiếp nhau nếu máy ít RAM. [Hướng dẫn cài Docker Desktop](https://docs.docker.com/desktop/)
 
-Các lệnh sau chạy từ thư mục clone trong PowerShell. GitHub yêu cầu tài khoản đã được cấp quyền vào repo private.
+Các lệnh sau dùng PowerShell và lấy đúng branch bàn giao trong repo của nhóm.
 
 ```powershell
-git clone https://github.com/dattran1243/low-carbon-london-forecast.git
+git clone --branch handover/low-carbon-london-portable --single-branch https://github.com/kharchuai/bigdata_electrivcity_forecast.git low-carbon-london-forecast
 cd low-carbon-london-forecast
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt

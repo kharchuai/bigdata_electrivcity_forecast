@@ -141,4 +141,4 @@ Suite thường bỏ qua các test cần opt-in. Khi chạy test tích hợp, d�
 | PostgreSQL báo sai password sau khi sửa `.env` | Mật khẩu PostgreSQL được tạo lần đầu trong volume. Dùng lại env phù hợp với volume đó, hoặc cấu hình một Compose project thử riêng. |
 | Forecast thiếu dòng cuối ngày | Kiểm tra producer và checkpoint actual của giờ sau nửa đêm, đủ hai mẫu cho mỗi hộ. Xem `waiting_hours` và `missing_intervals`. |
 | `Full demo requires a fresh prefix` | Đổi prefix để chạy mới. Nếu tiếp tục run cũ, dùng đúng YAML/prefix và chọn phase đã bị ngắt. |
-| Mở GitHub báo 404 | Đăng nhập đúng tài khoản đã được thêm vào repo private và chấp nhận lời mời. |
+| Mở GitHub báo 404 | Kiểm tra URL repo và tên branch. Nếu GitHub yêu cầu quyền truy cập, dùng tài khoản có quyền đọc repo nhóm. |
