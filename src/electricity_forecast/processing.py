@@ -74,7 +74,15 @@ def _parse_reading(
         issues.append("OFF_GRID_TIMESTAMP")
     elif window.scope(reading_end, after_second=False) != "history":
         issues.append("OUTSIDE_HISTORY_WINDOW")
-    energy_key, energy_issue = _energy_key(fields[3])
+    return _validated_reading(row, customer, reading_end, fields[3], issues)
+
+
+def _validated_reading(
+    row: Any, customer: str, reading_end: datetime | None, energy: str | None, issues: list[str],
+) -> tuple[ReadingEvent | None, str | None, list[str]]:
+    if energy is None:
+        return None, None, issues
+    energy_key, energy_issue = _energy_key(energy)
     if energy_issue:
         issues.append(energy_issue)
     if issues:
@@ -82,7 +90,7 @@ def _parse_reading(
 
     reading = ReadingEvent(
         row.run_id, customer, reading_end - timedelta(minutes=30), reading_end,
-        float(fields[3].strip()) * 2, row.source,
+        float(energy.strip()) * 2, row.source,
     )
     return reading, energy_key, []
 
@@ -147,10 +155,18 @@ def _build_hourly(
     spark: Any, readings: Any, run_id: str, customers: list[str], window: HistoryWindow,
     source_snapshot: int, timestamp: Any,
 ) -> Any:
+    return _aggregate_hours(spark, readings, run_id, customers, window.start, window.demo_start,
+                            source_snapshot, timestamp)
+
+
+def _aggregate_hours(
+    spark: Any, readings: Any, run_id: str, customers: list[str], start_time: datetime, end_time: datetime,
+    source_snapshot: int, timestamp: Any,
+) -> Any:
     from pyspark.sql import functions as F
 
-    hours = (window.demo_start - window.start) // timedelta(hours=1)
-    start = F.lit(window.start.isoformat()).cast("timestamp_ntz")
+    hours = (end_time - start_time) // timedelta(hours=1)
+    start = F.lit(start_time.isoformat()).cast("timestamp_ntz")
     grid = spark.range(hours).select((start + F.expr("id * INTERVAL 1 HOUR")).alias("hour_start"))
     cohort = spark.createDataFrame([(customer,) for customer in customers], "customer_id STRING")
     slots = (grid.crossJoin(cohort).withColumn("run_id", F.lit(run_id))

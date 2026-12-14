@@ -10,7 +10,7 @@ from electricity_forecast.config import load_config
 
 class RetrainCommandTests(unittest.TestCase):
     def test_retrain_command_passes_explicit_snapshot_and_stops_spark(self):
-        settings = load_config(env_file=".env.example")
+        settings = load_config(env_file="tests/connection.env")
         with patch("electricity_forecast.cli.load_config", return_value=settings), \
              patch("electricity_forecast.config.Settings.validate_connections"), \
              patch("electricity_forecast.storage.create_spark") as create, \

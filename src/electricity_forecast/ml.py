@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import math
+import re
 from typing import Any
 
 from .contracts import parse_timestamp
@@ -226,6 +227,29 @@ def prepare_training_data(
     return splits, manifest
 
 
+def check_training_inputs(spark: Any, settings: Any, data_run_id: str, *, cutoff: str,
+                          hourly_snapshot_id: int) -> dict[str, Any]:
+    from .storage import StorageError, postgres_connection
+
+    with postgres_connection(settings) as connection:
+        connection.execute("SET TRANSACTION READ ONLY")
+        row = connection.execute(
+            "SELECT 1 FROM ops.job_runs p JOIN ops.job_runs l ON l.run_id = p.run_id "
+            "AND l.metrics->>'bronze_snapshot_id' = p.metrics->>'bronze_snapshot_id' "
+            "WHERE p.run_id = %s AND p.job_key = 'process_history' AND p.status = 'SUCCESS' "
+            "AND p.metrics->>'hourly_snapshot_id' = %s AND l.job_key = 'load_history' AND l.status = 'SUCCESS' LIMIT 1",
+            (data_run_id, str(hourly_snapshot_id)),
+        ).fetchone()
+    if row is None:
+        raise StorageError("No successful history processing matches the pinned training snapshot")
+    _, manifest = prepare_training_data(spark, settings, data_run_id, cutoff=cutoff,
+                                        hourly_snapshot_id=hourly_snapshot_id)
+    if not all(manifest["split_rows"].values()):
+        raise StorageError("Training, validation and test splits must all be nonempty")
+    return {"data_run_id": data_run_id, "cutoff": manifest["cutoff"],
+            "hourly_snapshot_id": str(hourly_snapshot_id), "split_rows": manifest["split_rows"]}
+
+
 def retrain_model(
     spark: Any,
     settings: Any,
@@ -304,6 +328,15 @@ def retrain_model(
     }
 
 
+def model_directory(settings: Any) -> str:
+    namespace = settings["model"].get("artifact_namespace")
+    if namespace is None:
+        return f"{settings.hdfs_root}/models/low_carbon_london"
+    if not isinstance(namespace, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}-step14", namespace):
+        raise ValueError("Model artifact namespace must identify an isolated Step 14 demo")
+    return f"{settings.hdfs_root}/step14/{namespace}/models/low_carbon_london"
+
+
 def _publish_model_artifact(
     spark: Any, model: Any, settings: Any, manifest: dict[str, Any], version: str,
 ) -> str:
@@ -313,7 +346,7 @@ def _publish_model_artifact(
 
     jvm = spark._jvm
     path = jvm.org.apache.hadoop.fs.Path
-    destination = f"{settings.hdfs_root}/models/low_carbon_london/{version}"
+    destination = f"{model_directory(settings)}/{version}"
     staging = f"{destination}.partial-{uuid4().hex}"
     destination_path = path(destination)
     fs = destination_path.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())

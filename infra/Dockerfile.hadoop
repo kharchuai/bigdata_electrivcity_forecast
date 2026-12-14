@@ -1,0 +1,11 @@
+FROM apache/hadoop:3.4.3@sha256:127774dadab40ce84df7ac668a7a8c99945688b3fe336f1388f4477ca33e1529
+
+USER root
+ENV HADOOP_HOME=/opt/hadoop \
+    HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop \
+    HADOOP_LOG_DIR=/hadoop/logs
+ENV PATH=/opt/hadoop/bin:/opt/hadoop/sbin:$PATH
+
+COPY infra/hadoop-entrypoint.sh /usr/local/bin/hadoop-entrypoint
+RUN chmod +x /usr/local/bin/hadoop-entrypoint && mkdir -p /hadoop/logs
+ENTRYPOINT ["/usr/local/bin/hadoop-entrypoint"]

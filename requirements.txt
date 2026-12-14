@@ -3,3 +3,7 @@ PyYAML==6.0.3
 python-dotenv==1.2.2
 psycopg[binary]==3.2.9
 xgboost==3.2.0
+# Spark XGBoost uses pandas workers and Arrow to move training batches.
+pandas==2.2.3
+pyarrow==18.1.0
+scikit-learn==1.7.2

@@ -20,7 +20,7 @@ class FeatureFrameTests(unittest.TestCase):
                      .config("spark.ui.enabled", "false").config("spark.sql.session.timeZone", "UTC")
                      .getOrCreate())
         cls.spark.sparkContext.setLogLevel("ERROR")
-        cls.settings = load_config(env_file=".env.example")
+        cls.settings = load_config(env_file="tests/connection.env")
 
     @classmethod
     def tearDownClass(cls):

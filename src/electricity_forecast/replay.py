@@ -152,7 +152,9 @@ def parse_london_clock(raw: str) -> tuple[datetime | None, bool]:
     return None, False
 
 
-def _scan_file(source: SourceFile, *, directory: str, window: HistoryWindow) -> Iterator[tuple]:
+def _scan_file(
+    source: SourceFile, *, directory: str, window: HistoryWindow, customers: frozenset[str] | None = None,
+) -> Iterator[tuple]:
     digest = hashlib.sha256()
     households = set()
     row_number = 1
@@ -176,6 +178,8 @@ def _scan_file(source: SourceFile, *, directory: str, window: HistoryWindow) -> 
                 issues.append("INVALID_CSV_RECORD")
 
             customer = fields[0].strip() if fields else ""
+            if customers is not None and customer not in customers:
+                continue
             if HOUSEHOLD.fullmatch(customer):
                 households.add(customer)
             else:

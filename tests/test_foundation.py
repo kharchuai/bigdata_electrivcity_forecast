@@ -26,7 +26,7 @@ from electricity_forecast.storage import (ACTUAL_SAMPLE_COUNT_CHECK, LONDON_READ
 
 class ConfigurationTests(unittest.TestCase):
     def setUp(self):
-        self.settings = load_config(env_file=".env.example")
+        self.settings = load_config(env_file="tests/connection.env")
         self.data = deepcopy(self.settings.data)
 
     def test_default_config(self):
@@ -168,7 +168,7 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_process_environment_overrides_dotenv(self):
         with patch.dict(os.environ, {"PGPASSWORD": "overridden-test-password"}):
-            settings = load_config(env_file=".env.example")
+            settings = load_config(env_file="tests/connection.env")
         self.assertEqual(settings.postgres_kwargs()["password"], "overridden-test-password")
         self.assertNotIn("overridden-test-password", repr(settings))
 
@@ -333,7 +333,7 @@ class ContractTests(unittest.TestCase):
 
 class InfrastructureContractTests(unittest.TestCase):
     def test_old_postgres_time_columns_block_init_before_ddl(self):
-        settings = load_config(env_file=".env.example")
+        settings = load_config(env_file="tests/connection.env")
         with patch("electricity_forecast.storage.postgres_connection") as connect:
             connection = connect.return_value.__enter__.return_value
             connection.execute.return_value.fetchall.return_value = [("ops", "runs", "started_at")]
@@ -343,7 +343,7 @@ class InfrastructureContractTests(unittest.TestCase):
             self.assertEqual(connection.execute.call_count, 1)
 
     def test_failed_table_init_closes_spark_and_propagates_error(self):
-        settings = load_config(env_file=".env.example")
+        settings = load_config(env_file="tests/connection.env")
         with patch("electricity_forecast.infrastructure.init_postgres"), \
              patch("electricity_forecast.infrastructure.create_spark") as factory, \
              patch("electricity_forecast.infrastructure.init_iceberg_tables", side_effect=RuntimeError("table failure")):
@@ -352,7 +352,7 @@ class InfrastructureContractTests(unittest.TestCase):
             factory.return_value.stop.assert_called_once()
 
     def test_invalid_settings_do_not_start_initialization(self):
-        settings = replace(load_config(env_file=".env.example"), env={})
+        settings = replace(load_config(env_file="tests/connection.env"), env={})
         with patch("electricity_forecast.infrastructure.init_postgres") as init_pg:
             with self.assertRaises(ConfigError):
                 initialize(settings)
@@ -379,7 +379,7 @@ class InfrastructureContractTests(unittest.TestCase):
 
 class LondonMigrationTests(unittest.TestCase):
     def setUp(self):
-        self.settings = load_config(env_file=".env.example")
+        self.settings = load_config(env_file="tests/connection.env")
         connection_patch = patch("electricity_forecast.storage.postgres_connection")
         self.connect = connection_patch.start()
         self.addCleanup(connection_patch.stop)
@@ -479,7 +479,7 @@ class LondonMigrationTests(unittest.TestCase):
 
 class LondonIcebergContractTests(unittest.TestCase):
     def setUp(self):
-        self.settings = load_config(env_file=".env.example")
+        self.settings = load_config(env_file="tests/connection.env")
         self.spark = MagicMock()
         self.location = self.settings.warehouse + "/silver/readings_30min"
         self.iceberg = self.spark._jvm.org.apache.iceberg
