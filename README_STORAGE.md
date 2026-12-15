@@ -1,6 +1,6 @@
-# Bảng dữ liệu và lưu trữ — Electricity Forecasting
+# Bảng dữ liệu và lưu trữ — Low Carbon London
 
-Tài liệu đối chiếu với mã nguồn tại ngày 21/11/2026. Phạm vi là các bảng, vị trí lưu trữ, cột, khóa, cách tạo/đọc/ghi và trạng thái triển khai hiện tại. Đây là mô tả từ code, chưa phải kết quả kiểm kê database/container đang chạy.
+Tài liệu mô tả schema và nơi lưu dữ liệu của bản Low Carbon London Portable. Dùng [README](README.md) để dựng stack và chạy demo, hoặc [PROJECT_GUIDE](docs/PROJECT_GUIDE.md) để chạy với dữ liệu London thật, dbt, Airflow và benchmark.
 
 ## 1. Tổng quan nơi lưu dữ liệu
 
@@ -8,52 +8,57 @@ Code hiện định nghĩa **5 bảng Iceberg** cho dữ liệu xử lý và **5
 
 | Thành phần | Nơi lưu theo cấu hình mẫu | Vai trò |
 |---|---|---|
-| Kafka | Topic `electricity_readings`; volume `kafka-data` | Giữ message đầu vào trước khi Spark đọc. Topic không phải bảng SQL. |
+| Kafka | Topic mặc định `electricity_readings`, volume `kafka-data` | Giữ sự kiện replay và actual theo lượt chạy. Demo tạo topic riêng cho từng pha. |
 | HDFS | `hdfs://namenode:8020/electricity` | Lưu file bảng Iceberg, thư mục nguồn, model, checkpoint và Spark event log. |
 | Iceberg warehouse | `hdfs://namenode:8020/electricity/warehouse` | Chứa file dữ liệu Parquet và các file metadata của bảng Iceberg. |
 | PostgreSQL nghiệp vụ | Database `electricity`, lấy tên từ `PGDATABASE` | Lưu 5 bảng trong schema `ops` và `forecast`. |
 | PostgreSQL catalog | Database `iceberg_catalog`, lấy tên từ `ICEBERG_DATABASE` | JDBC catalog quản lý đăng ký bảng/namespace và tham chiếu vị trí metadata Iceberg. Các dòng số đo không được lưu trong database này. |
-| Báo cáo local | `electricity_forecast/reports/`, mount thành `/app/reports` trong runner | Nơi dành cho artifact báo cáo; luồng xuất báo cáo còn chưa triển khai. |
+| Kết quả trên máy cá nhân | `artifacts/portable-demo/`, `reports/benchmark/` | Trạng thái, log demo và kết quả benchmark theo lượt chạy. Runner mount `reports/` thành `/app/reports`. |
+| Báo cáo dbt | Schema `dbt_reporting` trong database ứng dụng | View `forecast_errors` đối chiếu theo dự báo. View `forecast_metrics_daily` tổng hợp sai số và độ bao phủ theo ngày. |
 
 Các tên database ở trên là giá trị mẫu trong `.env.example` và giá trị mặc định trong Compose; tên hiệu lực lấy từ môi trường chạy. Không đọc mật khẩu từ tài liệu này.
 
-### Sơ đồ luồng nghiệp vụ dự kiến
+### Luồng dữ liệu
 
 ```mermaid
 flowchart TD
-    F[File nguồn: nạp lịch sử] --> B[Iceberg: bronze.raw_events]
-    K[Kafka: electricity_readings] --> S[Spark Streaming]
+    F[CSV lịch sử] --> AR[Bản nguồn và checksum trên HDFS]
+    AR --> B[Iceberg Bronze raw_events]
+    D[CSV replay và actual] --> K[Kafka]
+    K --> S[Spark Structured Streaming và checkpoint HDFS]
     S --> B
-    B --> R[Iceberg: silver.readings_15min]
-    B --> Q[Iceberg: ops.quarantine_events]
-    R --> H[Iceberg: silver.consumption_hourly]
-    H --> G[Iceberg: gold.forecast_features]
-    G --> M[Model dự báo]
-    M --> P[PostgreSQL: forecast.predictions]
-    H --> A[PostgreSQL: forecast.actual_hourly]
-    P --> D[Báo cáo đối chiếu dự báo và thực tế]
-    A --> D
+    B --> R[Iceberg Silver readings_30min]
+    B --> Q[Iceberg quarantine_events]
+    R --> H[Iceberg Silver consumption_hourly]
+    H --> G[Đặc trưng tính từ snapshot giờ]
+    G --> T[Huấn luyện và lưu model HDFS]
+    G --> P[Dự báo bằng model đã chốt]
+    T --> P
+    P --> PG[PostgreSQL predictions và forecast_status]
+    H --> A[PostgreSQL actual_hourly]
+    PG --> DBT[dbt đối chiếu dự báo và thực tế]
+    A --> DBT
 ```
 
-Sơ đồ mô tả các bước cần nối. Hiện các module `replay.py`, `stream.py`, `processing.py`, `features.py`, `ml.py` vẫn rỗng; chưa có pipeline tự động tạo toàn bộ dữ liệu trong sơ đồ.
+Airflow gọi lệnh train và forecast. Script demo điều phối lịch sử, huấn luyện, hai pha Kafka replay/actual và dự báo.
 
 ## 2. Code tạo bảng và cấu hình nằm ở đâu?
 
 | File | Thành phần cần xem | Chức năng |
 |---|---|---|
-| [local.yaml](/E:/dowload/project_bigdata/electricity_forecast/configs/local.yaml) | `hdfs`, `iceberg`, `postgres` | Khai báo root HDFS, alias catalog, ánh xạ tên bảng và tên biến môi trường kết nối. |
-| [config.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/config.py) | `Settings.warehouse`, `Settings.table()`, `postgres_kwargs()` | Ghép warehouse từ root HDFS; ghép tên bảng đầy đủ; chọn database nghiệp vụ hoặc catalog. |
-| [storage.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/storage.py) | `ICEBERG_SCHEMAS`, `PARTITIONS` | Định nghĩa cột và partition của 5 bảng Iceberg. |
-| [storage.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/storage.py) | `create_spark()` | Nối Spark với JDBC catalog PostgreSQL và warehouse HDFS. |
-| [storage.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/storage.py) | `init_iceberg_tables()` | Thực thi SQL tạo namespace và bảng Iceberg. |
-| [001_initial.sql](/E:/dowload/project_bigdata/electricity_forecast/sql/001_initial.sql) | Các lệnh `CREATE SCHEMA`, `CREATE TABLE`, `CREATE INDEX` | Định nghĩa đầy đủ 5 bảng PostgreSQL nghiệp vụ. |
-| [storage.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/storage.py) | `init_postgres()` | Đọc và thực thi file SQL trong một transaction. |
-| [infrastructure.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/infrastructure.py) | `initialize()` | Điều phối tạo bảng PostgreSQL rồi tạo Spark và bảng Iceberg. |
-| [cli.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/cli.py) | Lệnh `init`, `check-infra` | Điểm gọi từ dòng lệnh và Compose. |
-| [compose.yaml](/E:/dowload/project_bigdata/electricity_forecast/compose.yaml) | `postgres`, `hdfs-init`, `kafka-init`, `init`, `volumes` | Dựng dịch vụ, tạo thư mục HDFS/topic Kafka, chạy khởi tạo bảng, gắn volume lưu bền. |
-| [postgres-init.sh](/E:/dowload/project_bigdata/electricity_forecast/infra/postgres-init.sh) | Script entrypoint PostgreSQL | Tạo role/database catalog nếu chưa có; chạy khi khởi tạo volume PostgreSQL mới. Database nghiệp vụ được image PostgreSQL tạo qua `POSTGRES_DB`. |
-| [metrics.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/metrics.py) | `start_run()`, `finish_run()`, `start_job()`, `finish_job()`, `record_forecast_status()` | Ghi/cập nhật các bảng vận hành PostgreSQL. |
-| [contracts.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/contracts.py) | Các hằng khóa và `ReadingEvent` | Quy ước khóa nghiệp vụ, thời gian, đơn vị và kiểm tra sự kiện số đo. |
+| [local.yaml](configs/local.yaml) | `hdfs`, `iceberg`, `postgres` | Khai báo root HDFS, alias catalog, ánh xạ tên bảng và tên biến môi trường kết nối. |
+| [config.py](src/electricity_forecast/config.py) | `Settings.warehouse`, `Settings.table()`, `postgres_kwargs()` | Ghép warehouse từ root HDFS; ghép tên bảng đầy đủ; chọn database nghiệp vụ hoặc catalog. |
+| [storage.py](src/electricity_forecast/storage.py) | `ICEBERG_SCHEMAS`, `PARTITIONS` | Định nghĩa cột và partition của 5 bảng Iceberg. |
+| [storage.py](src/electricity_forecast/storage.py) | `create_spark()` | Nối Spark với JDBC catalog PostgreSQL và warehouse HDFS. |
+| [storage.py](src/electricity_forecast/storage.py) | `init_iceberg_tables()` | Thực thi SQL tạo namespace và bảng Iceberg. |
+| [001_initial.sql](sql/001_initial.sql) | Các lệnh `CREATE SCHEMA`, `CREATE TABLE`, `CREATE INDEX` | Định nghĩa đầy đủ 5 bảng PostgreSQL nghiệp vụ. |
+| [storage.py](src/electricity_forecast/storage.py) | `init_postgres()` | Đọc và thực thi file SQL trong một transaction. |
+| [infrastructure.py](src/electricity_forecast/infrastructure.py) | `initialize()` | Điều phối tạo bảng PostgreSQL rồi tạo Spark và bảng Iceberg. |
+| [cli.py](src/electricity_forecast/cli.py) | Lệnh `init`, `check-infra` | Điểm gọi từ dòng lệnh và Compose. |
+| [compose.yaml](compose.yaml) | `postgres`, `hdfs-init`, `kafka-init`, `init`, `volumes` | Dựng dịch vụ, tạo thư mục HDFS/topic Kafka, chạy khởi tạo bảng, gắn volume lưu bền. |
+| [postgres-init.sh](infra/postgres-init.sh) | Script entrypoint PostgreSQL | Tạo role/database catalog nếu chưa có; chạy khi khởi tạo volume PostgreSQL mới. Database nghiệp vụ được image PostgreSQL tạo qua `POSTGRES_DB`. |
+| [metrics.py](src/electricity_forecast/metrics.py) | `start_run()`, `finish_run()`, `start_job()`, `finish_job()`, `record_forecast_status()` | Ghi/cập nhật các bảng vận hành PostgreSQL. |
+| [contracts.py](src/electricity_forecast/contracts.py) | Các hằng khóa và `ReadingEvent` | Quy ước khóa nghiệp vụ, thời gian, đơn vị và kiểm tra sự kiện số đo. |
 
 Luồng khởi tạo trong code:
 
@@ -71,7 +76,7 @@ Compose
         └── storage.init_iceberg_tables(spark, settings)
 ```
 
-`init` tạo cấu trúc bảng, không nạp lịch sử hay tạo dự báo. Chạy lại dùng `IF NOT EXISTS`, không drop bảng cũ. Với Iceberg, code còn so sánh tên cột, kiểu và nullability của bảng đã tồn tại. Với PostgreSQL, file SQL không tự migrate schema cũ; code có bước chặn các cột thời gian cũ dùng `timestamptz`.
+`init` tạo cấu trúc bảng. `load-history` nạp lịch sử. `stream-replay` và `stream-ingest` xử lý replay và actual. `forecast-generate` ghi kết quả dự báo. Iceberg kiểm tra schema bảng có sẵn và hợp đồng của bảng readings London. PostgreSQL kiểm tra kiểu timestamp hiện có và ràng buộc hai mẫu mỗi giờ.
 
 ## 3. Vị trí logic, vị trí file và volume vật lý
 
@@ -80,7 +85,7 @@ Compose
 `Settings.table(key)` ghép alias catalog và giá trị `iceberg.tables[key]`:
 
 ```text
-lakehouse.silver.readings_15min
+lakehouse.silver.readings_30min
 ───────── ────── ──────────────
 catalog   namespace  tên bảng
 ```
@@ -88,7 +93,7 @@ catalog   namespace  tên bảng
 | Khóa trong YAML | Tên đầy đủ mặc định khi Spark truy vấn | Nơi lưu file |
 |---|---|---|
 | `iceberg.tables.bronze` | `lakehouse.bronze.raw_events` | Warehouse HDFS; location cụ thể do catalog/Iceberg xác định. |
-| `iceberg.tables.readings` | `lakehouse.silver.readings_15min` | Warehouse HDFS; location cụ thể do catalog/Iceberg xác định. |
+| `iceberg.tables.readings` | `lakehouse.silver.readings_30min` | Warehouse HDFS; location cụ thể do catalog/Iceberg xác định. |
 | `iceberg.tables.hourly` | `lakehouse.silver.consumption_hourly` | Warehouse HDFS; location cụ thể do catalog/Iceberg xác định. |
 | `iceberg.tables.features` | `lakehouse.gold.forecast_features` | Warehouse HDFS; location cụ thể do catalog/Iceberg xác định. |
 | `iceberg.tables.quarantine` | `lakehouse.ops.quarantine_events` | Warehouse HDFS; location cụ thể do catalog/Iceberg xác định. |
@@ -103,14 +108,14 @@ Service `hdfs-init` tạo các thư mục sau dưới `hdfs.root_uri`:
 
 ```text
 hdfs://namenode:8020/electricity/
-├── source/         # dành cho bản nguồn/checksum; chưa có code nạp nguồn
+├── source/         # CSV lưu trữ, checksum và manifest của từng lượt nạp
 ├── warehouse/      # file dữ liệu và metadata của bảng Iceberg
-├── models/         # model Spark đã retrain, lưu theo version bất biến
-├── checkpoints/    # dành cho tiến độ streaming; stream chưa triển khai
+├── models/         # model Low Carbon London theo phiên bản, kèm manifest
+├── checkpoints/    # tiến độ Structured Streaming theo run_id và tên query
 └── spark-events/   # Spark event log, được create_spark() cấu hình sử dụng
 ```
 
-Tạo thư mục chưa đồng nghĩa đã ghi dữ liệu vào đó. Checkpoint theo `<run_id>/<query_name>/` mới là quy ước thiết kế, chưa được `stream.py` thực hiện.
+`load-history` lưu bản nguồn dưới `source/low_carbon_london/archives/`. `stream-ingest` dùng `checkpoints/<run_id>/<query_name>/` để phục hồi offsets. Model của lượt demo cô lập nằm dưới `step14/<namespace>/models/low_carbon_london/`.
 
 ### 3.3. Docker volume và thư mục bên trong container
 
@@ -132,11 +137,11 @@ Runner còn mount `data/` thành `/app/data` ở chế độ chỉ đọc và `r
 
 - **NULL: Không** nghĩa là cột bắt buộc; **NULL: Có** nghĩa là được để NULL. PostgreSQL primary key cũng ngầm bắt buộc NOT NULL.
 - Timestamp nguồn dùng giờ ghi trong dữ liệu, không mang múi giờ: Spark/Iceberg dùng `TIMESTAMP_NTZ`, PostgreSQL dùng `timestamp without time zone`.
-- Timestamp số đo là **cuối khoảng đo**. `reading_end = 10:15` tương ứng khoảng `10:00–10:15`.
-- Công suất có đơn vị **kW**. Trung bình 4 số đo 15 phút cho công suất trung bình giờ; không tự coi tổng hoặc trung bình này là kWh.
+- Timestamp số đo là **cuối khoảng đo**. `reading_end = 10:00` thuộc khoảng `09:30–10:00` và được tính vào giờ bắt đầu lúc `09:00`.
+- CSV London ghi năng lượng **kWh trong 30 phút**. Silver đổi sang **kW** bằng phép chia cho `0,5 giờ`. Tổng hợp giờ lấy trung bình của hai công suất tại hai mốc khác nhau. Ví dụ `0,25 kWh` trong nửa giờ tương ứng `0,5 kW`.
 - `run_id` phân biệt các lần chạy; cùng khách hàng và thời điểm nhưng khác `run_id` vẫn là các bản ghi khác nhau.
 - Khóa Iceberg bên dưới là khóa mà hàm Python dùng khi MERGE, không phải primary key/foreign key SQL đã được khai báo trên bảng Iceberg.
-- Mô tả ý nghĩa nghiệp vụ không đồng nghĩa mọi quy tắc đều đã được DDL cưỡng chế. Các giới hạn này được ghi riêng theo từng bảng.
+- Các bước xử lý kiểm tra hợp đồng dữ liệu trước khi ghi. DDL và hàm `MERGE` bảo vệ schema, khóa và các điều kiện ghi lại được nêu dưới mỗi bảng.
 
 ## 5. Chi tiết 5 bảng Iceberg
 
@@ -152,7 +157,7 @@ Giữ sự kiện gốc trước khi chuẩn hóa. Một sự kiện Kafka đư�
 
 | Cột | Kiểu | NULL | Ý nghĩa |
 |---|---|---|---|
-| `event_id` | `STRING` | Không | ID ổn định của sự kiện; quy ước Kafka dựa trên topic/partition/offset, batch dựa trên checksum nguồn/dòng/khách hàng. Chưa có adapter sinh ID. |
+| `event_id` | `STRING` | Không | ID ổn định. Với Kafka, code băm topic, partition và offset. Với lịch sử, code băm định danh nguồn và dòng CSV. |
 | `run_id` | `STRING` | Không | Lần chạy sở hữu sự kiện. |
 | `source` | `STRING` | Không | Nhãn nguồn. |
 | `raw_payload` | `STRING` | Không | Nội dung gốc, lưu dưới dạng chuỗi. |
@@ -166,9 +171,9 @@ Giữ sự kiện gốc trước khi chuẩn hóa. Một sự kiện Kafka đư�
 
 Các cột Kafka/file được phép NULL để dùng chung schema cho hai nguồn. DDL chưa ép điều kiện phải có đủ một trong hai bộ thông tin nguồn.
 
-### 5.2. `lakehouse.silver.readings_15min`
+### 5.2. `lakehouse.silver.readings_30min`
 
-Mỗi dòng là một số đo 15 phút hợp lệ của một khách hàng sau chuẩn hóa và chống trùng nghiệp vụ.
+Mỗi dòng là một số đo 30 phút hợp lệ của một khách hàng sau khi đổi kWh sang kW, kiểm tra giá trị và chống trùng khóa.
 
 - Khóa MERGE: `(run_id, customer_id, reading_end)`; khai báo tại `contracts.READING_KEY`.
 - Partition: `run_id, days(reading_end)`.
@@ -185,7 +190,7 @@ Mỗi dòng là một số đo 15 phút hợp lệ của một khách hàng sau 
 | `source_event_id` | `STRING` | Không | ID sự kiện Bronze dùng để truy vết. |
 | `processed_at` | `TIMESTAMP_NTZ` | Không | Thời điểm xử lý. |
 
-`ReadingEvent` trong `contracts.py` có kiểm tra khoảng dài đúng 15 phút, bám lưới 15 phút, công suất hữu hạn và không âm; giá trị 0 hợp lệ. DDL bảng không chứa các CHECK này, và `merge_readings()` không tự gọi `ReadingEvent`. Job xử lý sau này phải thực hiện validation trước khi ghi. `source_event_id` là liên kết logic, chưa có foreign key cưỡng chế tới Bronze.
+`ReadingEvent` kiểm tra độ dài đúng 30 phút, mốc kết thúc ở phút `00` hoặc `30`, và công suất hữu hạn, không âm. Luồng lịch sử và streaming cách ly số đo lỗi hoặc xung đột trước khi ghi. `source_event_id` liên kết logic với Bronze. Bảng London được xác nhận bằng thuộc tính `electricity.readings.contract = low_carbon_london:30min:kw:v1`.
 
 ### 5.3. `lakehouse.silver.consumption_hourly`
 
@@ -203,12 +208,12 @@ Mỗi dòng theo dõi một giờ của một khách hàng, bao gồm cả giờ
 | `hour_end` | `TIMESTAMP_NTZ` | Không | Cuối giờ tổng hợp. |
 | `hourly_avg_kw` | `DOUBLE` | Có | Công suất trung bình giờ; có thể NULL khi thiếu dữ liệu. |
 | `sample_count` | `INT` | Không | Số khoảng đo đã dùng. |
-| `status` | `STRING` | Không | Trạng thái độ đầy đủ, ví dụ `WAITING_FOR_DATA`. |
-| `missing_intervals` | `ARRAY<TIMESTAMP_NTZ>` | Có | Danh sách mốc còn thiếu, cần thống nhất trong job tổng hợp. |
+| `status` | `STRING` | Không | `COMPLETE` khi đủ hai mốc. `WAITING_FOR_DATA` khi còn thiếu mẫu. |
+| `missing_intervals` | `ARRAY<TIMESTAMP_NTZ>` | Có | Các mốc cuối khoảng đo bị thiếu, theo thứ tự thời gian. |
 | `source_snapshot_id` | `BIGINT` | Không | Snapshot của bảng nguồn dùng khi tổng hợp. |
 | `updated_at` | `TIMESTAMP_NTZ` | Không | Thời điểm cập nhật. |
 
-Quy ước nghiệp vụ là chỉ tính trung bình hoàn chỉnh khi có đủ 4 khoảng 15 phút khác nhau. DDL Iceberg hiện chưa ép `sample_count = 4`, chưa giới hạn tập giá trị `status`, chưa kiểm tra độ dài giờ. Hàm ghi cho phép sửa giá trị nghiệp vụ khi bản cũ có `status = 'WAITING_FOR_DATA'` và `sample_count` mới lớn hơn cũ. Job tổng hợp còn chưa triển khai, nên điều kiện MERGE này chưa thay thế toàn bộ kiểm tra chất lượng.
+`processing.py` chỉ tính `hourly_avg_kw` khi có đủ hai khoảng 30 phút khác nhau. Ví dụ giờ `09:00–10:00` cần mẫu kết thúc lúc `09:30` và `10:00`. Giờ thiếu mẫu có `hourly_avg_kw = NULL`. `merge_hourly()` cho cập nhật giờ đang `WAITING_FOR_DATA` khi số mẫu hợp lệ tăng.
 
 ### 5.4. `lakehouse.gold.forecast_features`
 
@@ -230,11 +235,11 @@ Mỗi dòng là bộ đặc trưng cho một khách hàng tại một `forecast_
 | `same_target_hour_previous_week_kw` | `DOUBLE` | Không | Công suất cùng khoảng mục tiêu của tuần trước. |
 | `mean_previous_24h_kw` | `DOUBLE` | Không | Trung bình của 24 giờ hoàn tất gần nhất. |
 | `target_hour` | `INT` | Không | Giờ trong ngày của mục tiêu. |
-| `target_day_of_week` | `INT` | Không | Thứ trong tuần của mục tiêu; code tạo feature chưa chốt cách đánh số. |
+| `target_day_of_week` | `INT` | Không | Thứ của giờ mục tiêu. Thứ hai bằng `1`, chủ nhật bằng `7`. |
 | `source_snapshots` | `MAP<STRING, BIGINT>` | Không | Ánh xạ nguồn sang snapshot ID để truy lại đầu vào. |
 | `created_at` | `TIMESTAMP_NTZ` | Không | Thời điểm tạo bộ đặc trưng. |
 
-Schema không có cột nhãn training hay dự báo. Theo thiết kế, nhãn sẽ được ghép từ dữ liệu hourly khi huấn luyện; kết quả dự báo lưu ở PostgreSQL. Các bước đó còn chưa triển khai.
+Khi train, code ghép nhãn từ `silver.consumption_hourly` theo giờ mục tiêu. Train và forecast đều gọi `build_feature_frames()` từ dữ liệu giờ đã chốt snapshot. Bảng Gold được khởi tạo và có helper `merge_features()`. Các lệnh mặc định tính đặc trưng trong Spark rồi dùng trực tiếp cho train hoặc forecast. Dự báo được ghi vào PostgreSQL.
 
 ### 5.5. `lakehouse.ops.quarantine_events`
 
@@ -344,7 +349,7 @@ Một dòng là một dự báo của một khách hàng tại một origin, cho
 | `generated_at` | `timestamp` | Không | Không | Thời điểm tạo dự báo, bên ghi phải cung cấp. |
 | `source_snapshots` | `jsonb` | Không | `'{}'::jsonb` | Snapshot dữ liệu dùng để tạo dự báo. |
 
-Ví dụ: origin `2013-12-31 09:00` dự báo công suất trung bình cho khoảng `10:00–11:00`. Primary key ngăn thêm hai dòng cùng khóa nhưng chưa tự bảo đảm retry phải giữ cùng giá trị; logic ghi dự báo sau này phải xử lý xung đột giá trị.
+Ví dụ origin `2013-12-31 09:00` dự báo công suất trung bình cho khoảng `10:00–11:00`. `forecast.py` kiểm tra các dự báo đã có theo khóa, giá trị nghiệp vụ và snapshot. Retry giữ nguyên dự báo đã ghi khi các giá trị này khớp.
 
 ### 6.5. `electricity` → `forecast.actual_hourly`
 
@@ -352,7 +357,7 @@ Lưu số thực tế theo giờ được xuất từ dữ liệu đã tổng h�
 
 - Primary key: `(run_id, customer_id, hour_start)`.
 - Foreign key: `run_id` → `ops.runs(run_id)`.
-- Chưa có hàm ứng dụng xuất actual từ Iceberg sang PostgreSQL.
+- `forecast-generate` xuất actual cho các giờ mục tiêu đầy đủ từ snapshot Silver của pha actual.
 
 | Cột | Kiểu | NULL | Default | Ý nghĩa |
 |---|---|---|---|---|
@@ -361,12 +366,12 @@ Lưu số thực tế theo giờ được xuất từ dữ liệu đã tổng h�
 | `hour_start` | `timestamp` | Không | Không | Đầu giờ thực tế, phải tròn giờ. |
 | `hour_end` | `timestamp` | Không | Không | Cuối giờ, bằng hour_start + 1 giờ. |
 | `actual_kw` | `double precision` | Không | Không | Công suất trung bình thực tế, phải >= 0 và < Infinity. |
-| `sample_count` | `integer` | Không | Không | Phải bằng 4; bảng này chỉ nhận giờ đủ mẫu. |
-| `source_table` | `text` | Không | Không | Tên bảng nguồn, dự kiến là bảng hourly Iceberg. |
+| `sample_count` | `integer` | Không | Không | Bằng `2` theo CHECK `actual_hourly_sample_count_check`. |
+| `source_table` | `text` | Không | Không | Tên đầy đủ của bảng Iceberg `silver.consumption_hourly`. |
 | `source_snapshot_id` | `bigint` | Không | Không | Snapshot nguồn để truy vết. |
 | `updated_at` | `timestamp` | Không | `LOCALTIMESTAMP` | Thời điểm cập nhật. |
 
-Khác với bảng hourly trên Iceberg có thể chứa giờ đang thiếu mẫu, `actual_hourly` có CHECK cưỡng chế `sample_count = 4`. DDL kiểm tra số lượng, chưa tự chứng minh đó là 4 khoảng đo hợp lệ khác nhau; việc này thuộc job xử lý.
+`forecast.actual_hourly` nhận giờ `COMPLETE` có đúng hai mẫu và danh sách mốc thiếu rỗng. `forecast.py` kiểm tra điều kiện từ snapshot Iceberg. PostgreSQL cưỡng chế `sample_count = 2`.
 
 ## 7. Khóa, quan hệ và chống ghi trùng
 
@@ -381,11 +386,11 @@ Các quan hệ sau là quan hệ logic, chưa có foreign key xuyên hệ thốn
 | Bronze | Silver readings | `run_id` + `source_event_id` tham chiếu `event_id`. |
 | Bronze | Quarantine | `run_id` + `event_id`. |
 | Silver readings | Hourly | Tổng hợp theo `run_id`, `customer_id`, giờ; lưu snapshot nguồn. |
-| Hourly | Features | Tạo đặc trưng tại origin từ các khoảng lịch sử phù hợp. |
-| Features | Predictions | `run_id`, `customer_id`, `forecast_origin`; kết quả có thêm phiên bản model. |
+| Hourly | Đặc trưng | Tính từ snapshot history và replay. Dữ liệu đầu vào giới hạn theo origin. |
+| Đặc trưng và model HDFS | Predictions | Khóa theo `run_id`, `customer_id`, `forecast_origin`, `target_start`, `model_version`. |
 | Predictions | Actual hourly | Đối chiếu cùng `run_id`, `customer_id`, `target_start = hour_start`, `target_end = hour_end`. |
 
-Các bước tổng hợp/ghép dữ liệu trong bảng trên chưa được triển khai thành pipeline. Khi so sánh dự báo với actual, ghép theo **khoảng mục tiêu**, không ghép `forecast_origin` với `hour_start` của actual.
+dbt ghép dự báo và actual theo `run_id`, `customer_id` và hai biên của **khoảng mục tiêu**. Kết quả giữ cả các dự báo đang chờ actual để tính độ bao phủ.
 
 ### 7.2. `merge_rows()` đang bảo vệ dữ liệu Iceberg thế nào?
 
@@ -410,45 +415,30 @@ Code giả định **một writer cho mỗi bảng tại một thời điểm**.
 
 `current_snapshot_id()` đọc snapshot gần nhất từ bảng metadata `.history`; có thể trả về `None` nếu chưa có snapshot. `read_iceberg(..., snapshot_id=...)` đọc theo snapshot cụ thể; bỏ tham số thì đọc phiên bản hiện hành.
 
-Snapshot ID thuộc từng bảng, không phải một phiên bản chung cho toàn pipeline. Vì vậy `source_snapshots` dùng map/JSON để lưu nhiều tham chiếu bảng → snapshot. Cần lưu đúng đầu vào của từng job để truy lại kết quả. Các hàm ghi hiện chưa pin snapshot cho toàn bộ chuỗi xử lý.
+Snapshot ID thuộc từng bảng. `forecast-generate` kiểm tra các snapshot được chốt cho history, replay và actual, cùng `model_version` và manifest trên HDFS. Iceberg lưu snapshot dưới dạng `BIGINT`, PostgreSQL dùng `bigint` cho snapshot actual. Khi cần bảo toàn độ chính xác trong JSON/YAML, truyền ID dưới dạng chuỗi thập phân.
 
-## 8. Trạng thái triển khai thực tế trong mã nguồn
+## 8. Dữ liệu do các bước tạo ra
 
-| Hạng mục | Đã có | Chưa có / giới hạn |
-|---|---|---|
-| Hạ tầng | Compose cho PostgreSQL, HDFS, Kafka, môi trường Spark; helper tạo thư mục/topic. | Không khẳng định dịch vụ đang chạy hoặc dữ liệu hiện có nếu chưa kiểm tra runtime. |
-| Bảng Iceberg | 5 schema, partition, khởi tạo, đọc theo snapshot, hàm MERGE. | Chưa có job nguồn và xử lý thực tế gọi xuyên suốt các hàm này. |
-| PostgreSQL | 5 bảng, PK/FK/CHECK/index; hàm ghi run/job/forecast status. | Chưa có hàm ứng dụng ghi prediction/actual và luồng nối model. |
-| Nguồn/Kafka/Silver/Gold/ML | London history/replay, xử lý hourly, tạo features, time split, retrain estimator cấu hình và lưu artifact versioned. | `stream.py` và luồng inference/prediction vẫn chưa được triển khai; retrain không tự promote artifact. |
-| dbt | Có tên file/thư mục khung. | Các file dbt đang rỗng; chưa tạo schema/bảng/view `reporting`. |
-| Airflow | Có DAG lịch retrain lịch sử theo quý. | Compose chưa dựng scheduler/worker Airflow; DAG chưa được chạy trên hạ tầng. |
-| Kiểm tra | Có test local, test PostgreSQL và test cả stack theo biến môi trường bật riêng. | Test có trong repo không đồng nghĩa đã chạy thành công trên hạ tầng hiện tại. |
+| Bước | Đầu ra |
+|---|---|
+| `load-history` và `process-history` | Bản CSV lưu trên HDFS và manifest checksum, Bronze lịch sử, Silver nửa giờ và theo giờ, quarantine và snapshot nguồn. |
+| `stream-replay` và `stream-ingest` | Tin Kafka mang `run_id`, Bronze có topic/partition/offset, Silver theo từng pha và checkpoint để phục hồi. |
+| `retrain-model` | Đặc trưng và nhãn chia theo thời gian, model Spark theo phiên bản và `manifest.json` trên HDFS. Cấu hình mẫu dùng XGBoost với chính sách `report_only`. |
+| `forecast-generate` | Dự báo, actual đủ mẫu và trạng thái trong một transaction PostgreSQL. Kết quả giữ tham chiếu snapshot và phiên bản model. |
+| dbt | Hai view `dbt_reporting.forecast_errors` và `dbt_reporting.forecast_metrics_daily`. |
+| Airflow | Hai DAG `electricity_training` và `electricity_hourly_forecast`, qua profile `airflow`. Metadata Airflow dùng database và volume riêng. |
 
-### Retrain model
-
-Notebook `notebooks/01_london_eda.ipynb` giữ phần EDA trên tối đa 5.000 dòng và chạy ablation giữa Spark GBT với Spark XGBoost bằng Optuna. Cả hai dùng cùng snapshot, feature logic và time split; Optuna chọn theo validation MAE, không dùng test để tune. Model chọn sau study được đặt thành `training.algorithm` và `training.params` trong cấu hình; mỗi lệnh retrain chỉ fit model đó.
-
-```powershell
-docker compose build spark
-docker compose run --rm --no-deps runner python3 -m electricity_forecast retrain-model `
-  --run-id <successful-load-history-run> `
-  --hourly-snapshot-id <pinned-hourly-snapshot> `
-  --cutoff 2012-11-02T00:00:00
-```
-
-Timeline dùng lịch sử từ `2011-11-01`: warmup 7 ngày, train 240 ngày (~8 tháng), validation 60 ngày và test 60 ngày. Demo replay bắt đầu `2012-11-02`, kết thúc trước `2014-02-28`; mỗi cutoff dùng dữ liệu trước cutoff và window 367 ngày.
-
-`dags/pipeline.py` mô phỏng retrain mỗi ba tháng tại các cutoff `2013-02-02`, `2013-05-02`, `2013-08-02`, `2013-11-02` và `2014-02-02`. DAG lấy `run_id` từ Airflow Variable `LOW_CARBON_LONDON_RUN_ID` và snapshot từ `LOW_CARBON_LONDON_HOURLY_SNAPSHOT_ID`. Cần cấu hình hai Variable này, cài Airflow và triển khai worker có source/dependencies, Spark và quyền truy cập HDFS/PostgreSQL. DAG có `catchup=True` và ngày kết thúc lịch sử; đây là backfill mô phỏng trên bộ dữ liệu kết thúc năm 2014, không phải lịch live chạy theo thời gian hiện tại. Compose hiện chưa cung cấp Airflow scheduler/worker. Drift detection, promotion tự động và pipeline inference vẫn chưa được triển khai.
-
-Không tính bảng nội bộ JDBC catalog vào 5 bảng nghiệp vụ. Các bảng catalog do thư viện Iceberg quản lý, không được `001_initial.sql` định nghĩa; tài liệu này không tự chốt schema nội bộ khi chưa kiểm kê runtime.
+Xem [hướng dẫn vận hành](docs/PROJECT_GUIDE.md#chạy-các-thành-phần-còn-lại) để chạy các lệnh theo từng bước. [Bằng chứng Portable](evidence/portable-verification.json) ghi nhận 48 dự báo khớp 48 actual trên fixture tổng hợp. [Hồ sơ nghiệm thu](evidence/accepted-results.json) tổng hợp lượt chạy London thật và benchmark.
 
 ## 9. Cách kiểm tra tên bảng và vị trí lưu thực tế
 
-Các ví dụ dưới đây để chạy sau khi cấu hình hợp lệ, dịch vụ sẵn sàng và `init` thành công. Trong PowerShell, bắt đầu tại thư mục chứa Compose:
+Chạy từ thư mục chứa [compose.yaml](compose.yaml) sau khi dựng stack theo [README](README.md#chạy-lần-đầu-trên-máy-cá-nhân). Sau `init`, kiểm tra PostgreSQL, JDBC và Iceberg/HDFS bằng CLI.
 
 ```powershell
-Set-Location 'E:\dowload\project_bigdata\electricity_forecast'
+docker compose run --rm --no-deps runner python3 -m electricity_forecast.cli check-infra --config configs/demo-portable.yaml
 ```
+
+Lệnh tạo một bảng Iceberg thử, ghi và đọc dữ liệu, kiểm tra snapshot rồi dọn bảng thử. Các truy vấn kết quả nghiệp vụ cần có lượt demo đã hoàn tất.
 
 ### 9.1. PostgreSQL: xem bảng và cột
 
@@ -487,15 +477,27 @@ Lệnh psql để xem thêm khóa/index/CHECK:
 
 Để xem các bảng nội bộ catalog, kết nối database `iceberg_catalog` rồi dùng `\dt *.*`; không nhầm chúng với bảng nghiệp vụ trong `electricity`.
 
-### 9.2. Iceberg: xem location, schema và snapshot
+### 9.2. dbt và kết quả dự báo
 
-Trong một phiên PySpark ở runner đã có cấu hình/dependency của dự án:
+Sau khi chạy demo và [build các view dbt](docs/PROJECT_GUIDE.md#dbt-và-truy-vấn-báo-cáo), chạy truy vấn ví dụ trên database ứng dụng. Đổi user và tên database nếu đã đổi cấu hình.
+
+```powershell
+docker compose exec -T postgres psql -U electricity -d electricity -c "select * from dbt_reporting.forecast_metrics_daily order by forecast_date desc limit 6;"
+```
+
+### 9.3. Iceberg: xem location, schema và snapshot
+
+Mở Python trong runner rồi chạy đoạn PySpark bên dưới.
+
+```powershell
+docker compose run --rm --no-deps runner python3
+```
 
 ```python
 from electricity_forecast.config import load_config
 from electricity_forecast.storage import create_spark
 
-settings = load_config()
+settings = load_config('configs/demo-portable.yaml')
 spark = create_spark(settings, 'inspect-storage')
 try:
     for key in settings['iceberg']['tables']:
@@ -509,7 +511,7 @@ finally:
 
 Trong kết quả `DESCRIBE TABLE EXTENDED`, tìm `Location` để biết đường dẫn thật của từng bảng. Không cần đoán thư mục theo tên bảng. Bảng mới chưa ghi dữ liệu có thể chưa có dòng lịch sử snapshot.
 
-### 9.3. HDFS: xem các thư mục
+### 9.4. HDFS: xem các thư mục
 
 Với root mẫu `/electricity`:
 
@@ -520,19 +522,19 @@ docker compose exec namenode hdfs dfs -ls -R /electricity/warehouse
 
 Nếu đổi `hdfs.root_uri`, thay đường dẫn tương ứng. Hai lệnh này chỉ liệt kê, không nạp hay xóa dữ liệu.
 
-### 9.4. Docker: xem volume thật
+### 9.5. Docker: xem volume thật
 
 ```powershell
-docker volume ls --filter label=com.docker.compose.project=electricity-forecast
+docker volume ls --filter label=com.docker.compose.project=low-carbon-london-forecast
 ```
 
 Sau đó lấy tên chính xác trong kết quả để inspect, ví dụ nếu tên project vẫn theo Compose hiện tại:
 
 ```powershell
-docker volume inspect electricity-forecast_postgres18-data
-docker volume inspect electricity-forecast_namenode-data
-docker volume inspect electricity-forecast_datanode-data
-docker volume inspect electricity-forecast_kafka-data
+docker volume inspect low-carbon-london-forecast_postgres18-data
+docker volume inspect low-carbon-london-forecast_namenode-data
+docker volume inspect low-carbon-london-forecast_datanode-data
+docker volume inspect low-carbon-london-forecast_kafka-data
 ```
 
 `Mountpoint` thuộc môi trường Docker; với Docker Desktop trên Windows, nó có thể là đường dẫn trong môi trường Linux của Docker. Không đồng nhất đường dẫn đó với thư mục project Windows.
@@ -543,8 +545,9 @@ docker volume inspect electricity-forecast_kafka-data
 - Sửa `hdfs.root_uri` đổi warehouse được suy ra và các thư mục liên quan; không tự chuyển file đã có.
 - Sửa `.env` đổi database/kết nối; không tự chuyển dữ liệu giữa database. Script tạo database catalog chỉ tự chạy trong giai đoạn khởi tạo volume PostgreSQL mới.
 - Sửa `ICEBERG_SCHEMAS` không tự migrate bảng đã tồn tại; `init_iceberg_tables()` báo lỗi khi schema không khớp.
+- Với database cũ còn CHECK bốn mẫu mỗi giờ, xem hướng dẫn [chuyển hợp đồng lưu trữ London](README_STEPS_06_07.md). CLI `migrate-london-postgres` kiểm tra dữ liệu cũ trước khi đổi ràng buộc. `provision-london-iceberg` tạo hoặc kiểm tra bảng London riêng.
 - Sửa `001_initial.sql` không tự cập nhật bảng đã tồn tại qua `CREATE TABLE IF NOT EXISTS`; cần migration riêng nếu đổi cấu trúc.
 - Dừng hoặc tạo lại container với volume còn giữ sẽ dùng lại vùng lưu. Xóa volume sẽ xóa phần dữ liệu thuộc volume đó.
 - SQL PostgreSQL hiện chốt origin tròn giờ, target bắt đầu sau origin 1 giờ và kéo dài 1 giờ. Đổi horizon cần sửa đồng bộ hợp đồng, schema/validation và code xử lý khi triển khai.
 
-Nguồn chuẩn để cập nhật tài liệu là `storage.py`, `001_initial.sql`, `contracts.py`, `config.py`, `metrics.py`, `compose.yaml` và các file cấu hình hạ tầng. Khi chúng thay đổi, cần đối chiếu lại danh sách cột, khóa, partition, vị trí và trạng thái triển khai ở trên.
+Đối chiếu schema và hành vi ghi với [storage.py](src/electricity_forecast/storage.py), [SQL khởi tạo](sql/001_initial.sql), [processing.py](src/electricity_forecast/processing.py), [forecast.py](src/electricity_forecast/forecast.py) và [Compose](compose.yaml) khi các thành phần này thay đổi.

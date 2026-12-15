@@ -4,6 +4,8 @@ Repo bàn giao cho nhóm. Clone về máy cá nhân để chạy pipeline từ C
 
 [Kết quả thử cài và chạy từ volume trống trên Windows/Docker Desktop](evidence/portable-verification.json)
 
+[Hướng dẫn chi tiết và số liệu đánh giá](README_01.md) · [Schema và lưu trữ](README_STORAGE.md)
+
 ```text
 CSV → archive và checksum trên HDFS → Bronze Iceberg
 CSV demo → Kafka replay/actual → Spark Structured Streaming ↗
