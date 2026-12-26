@@ -1,0 +1,23 @@
+docker :  Container low-carbon-london-forecast-postgres-1 Running 
+At line:2 char:293
++ ... -Path $out; docker compose up -d --wait postgres namenode datanode ka ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container low-...gres-1 Running :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container low-carbon-london-forecast-namenode-1 Starting 
+ Container low-carbon-london-forecast-kafka-1 Starting 
+ Container low-carbon-london-forecast-namenode-1 Started 
+ Container low-carbon-london-forecast-namenode-1 Waiting 
+ Container low-carbon-london-forecast-kafka-1 Started 
+ Container low-carbon-london-forecast-namenode-1 Healthy 
+ Container low-carbon-london-forecast-datanode-1 Starting 
+ Container low-carbon-london-forecast-datanode-1 Started 
+ Container low-carbon-london-forecast-postgres-1 Waiting 
+ Container low-carbon-london-forecast-kafka-1 Waiting 
+ Container low-carbon-london-forecast-datanode-1 Waiting 
+ Container low-carbon-london-forecast-namenode-1 Waiting 
+ Container low-carbon-london-forecast-postgres-1 Healthy 
+ Container low-carbon-london-forecast-kafka-1 Healthy 
+ Container low-carbon-london-forecast-namenode-1 Healthy 
+container low-carbon-london-forecast-datanode-1 exited (137)

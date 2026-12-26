@@ -9,9 +9,17 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from demo_recovery import assert_no_changes, checkpoint_offsets, restart_boundaries
 from run_demo import json_result, require_coverage, resolve_dates, wait_for
+from run_demo_forecast import verify_pairs
 
 
 class RecoveryContractTests(unittest.TestCase):
+    def test_target_hour_reconciliation_rejects_missing_pairs_and_wrong_mae(self):
+        expected = {"matched": 48, "mae_kw": 1.5}
+        verify_pairs(expected, {"matched": 48, "mae_kw": 1.50000000001})
+        for count, mae in [(46, 1.5), (48, 2.5), (48, None)]:
+            with self.subTest(count=count, mae=mae), self.assertRaises(RuntimeError):
+                verify_pairs(expected, {"matched": count, "mae_kw": mae})
+
     def test_recovery_resumes_at_exact_committed_int64_offsets(self):
         offset = 7384831663247957126
         checkpoint = "v1\n{}\n" + json.dumps({"step14": {"1": offset}})

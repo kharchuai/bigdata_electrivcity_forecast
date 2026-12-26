@@ -1,0 +1,18 @@
+docker :  Container low-carbon-london-forecast-kafka-1 Recreate 
+At line:2 char:330
++ ... FFERED="1"; docker compose up -d --no-deps --wait --wait-timeout 280  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container low-...fka-1 Recreate :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container low-carbon-london-forecast-namenode-1 Recreate 
+ Container low-carbon-london-forecast-kafka-1 Recreated 
+ Container low-carbon-london-forecast-namenode-1 Recreated 
+ Container low-carbon-london-forecast-namenode-1 Starting 
+ Container low-carbon-london-forecast-kafka-1 Starting 
+ Container low-carbon-london-forecast-namenode-1 Started 
+ Container low-carbon-london-forecast-kafka-1 Started 
+ Container low-carbon-london-forecast-kafka-1 Waiting 
+ Container low-carbon-london-forecast-namenode-1 Waiting 
+ Container low-carbon-london-forecast-kafka-1 Healthy 
+ Container low-carbon-london-forecast-namenode-1 Healthy 

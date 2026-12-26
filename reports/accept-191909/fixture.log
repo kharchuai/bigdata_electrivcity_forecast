@@ -1,0 +1,97 @@
+CREATE SCHEMA
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+INSERT 0 2
+INSERT 0 7
+INSERT 0 7
+INSERT 0 6
+14:54:55    keepalives_idle: 0
+14:54:55    sslmode: None
+14:54:55    sslcert: None
+14:54:55    sslkey: None
+14:54:55    sslrootcert: None
+14:54:55    application_name: dbt
+14:54:55    autocommit: False
+14:54:55    retries: 1
+14:54:55  Registered adapter: postgres=1.11.0
+14:54:57    Connection test: [OK connection ok]
+
+14:54:57  All checks passed!
+14:55:28  31 of 33 START test daily_contract ............................................. [RUN]
+14:55:28  32 of 33 START test not_null_forecast_metrics_daily_forecast_date .............. [RUN]
+14:55:29  32 of 33 PASS not_null_forecast_metrics_daily_forecast_date .................... [PASS in 0.07s]
+14:55:29  33 of 33 START test not_null_forecast_metrics_daily_run_id ..................... [RUN]
+14:55:29  31 of 33 PASS daily_contract ................................................... [PASS in 0.10s]
+14:55:29  33 of 33 PASS not_null_forecast_metrics_daily_run_id ........................... [PASS in 0.06s]
+14:55:29  
+14:55:29  Finished running 2 report view models, 31 data tests in 0 hours 0 minutes and 4.98 seconds (4.98s).
+14:55:29  
+14:55:29  Completed successfully
+14:55:29  
+14:55:29  Done. PASS=33 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=33
+14:56:06  28 of 31 PASS source_not_null_ops_forecast_status_run_id ....................... [PASS in 0.07s]
+14:56:06  30 of 31 START test source_not_null_ops_forecast_status_target_end ............. [RUN]
+14:56:06  29 of 31 PASS source_not_null_ops_forecast_status_status ....................... [PASS in 0.10s]
+14:56:06  30 of 31 PASS source_not_null_ops_forecast_status_target_end ................... [PASS in 0.08s]
+14:56:06  31 of 31 START test source_not_null_ops_forecast_status_target_start ........... [RUN]
+14:56:06  31 of 31 PASS source_not_null_ops_forecast_status_target_start ................. [PASS in 0.04s]
+14:56:06  
+14:56:06  Finished running 31 data tests in 0 hours 0 minutes and 2.60 seconds (2.60s).
+14:56:07  
+14:56:07  Completed successfully
+14:56:07  
+14:56:07  Done. PASS=31 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=31
+ step12-fixture-main   | 2013-12-31    |                5 |               4 |                       3 | 
+0.80000000000000000000 | 0.60000000000000000000 | 0.60000000000000000000 |     2.3333333333333333 |     
+2.6457513110645906 |      1.6666666666666667 | 58.3333333333333334 | 0.50000000000000000000
+ step12-fixture-main   | 2014-01-01    |                2 |               2 |                       2 | 
+0.50000000000000000000 | 1.00000000000000000000 | 0.50000000000000000000 |     2.0000000000000000 |     
+2.0000000000000000 |  0.00000000000000000000 | 33.3333333333333333 | 0.00000000000000000000
+ step12-fixture-orphan | 2013-12-31    |                0 |               1 |                       1 |                
+        |                        |                        | 1.00000000000000000000 | 1.00000000000000000000 | 
+-1.00000000000000000000 | 11.1111111111111111 | 0.00000000000000000000
+(3 rows)
+
+        relation        | view_oid |             checksum             
+------------------------+----------+----------------------------------
+ forecast_errors        |    16526 | 8c53410c1d8e8e34d47c6f8d7369b6ec
+ forecast_metrics_daily |    16531 | 3cb8728c320861bf300bf05ebe720f0c
+(2 rows)
+
+ROLLBACK
+14:56:51  31 of 33 START test daily_contract ............................................. [RUN]
+14:56:51  32 of 33 START test not_null_forecast_metrics_daily_forecast_date .............. [RUN]
+14:56:51  32 of 33 PASS not_null_forecast_metrics_daily_forecast_date .................... [PASS in 0.07s]
+14:56:51  33 of 33 START test not_null_forecast_metrics_daily_run_id ..................... [RUN]
+14:56:51  31 of 33 PASS daily_contract ................................................... [PASS in 0.10s]
+14:56:51  33 of 33 PASS not_null_forecast_metrics_daily_run_id ........................... [PASS in 0.07s]
+14:56:51  
+14:56:51  Finished running 2 report view models, 31 data tests in 0 hours 0 minutes and 5.38 seconds (5.38s).
+14:56:51  
+14:56:51  Completed successfully
+14:56:51  
+14:56:51  Done. PASS=33 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=33
+ step12-fixture-main   | 2013-12-31    |                5 |               4 |                       3 | 
+0.80000000000000000000 | 0.60000000000000000000 | 0.60000000000000000000 |     2.3333333333333333 |     
+2.6457513110645906 |      1.6666666666666667 | 58.3333333333333334 | 0.50000000000000000000
+ step12-fixture-main   | 2014-01-01    |                2 |               2 |                       2 | 
+0.50000000000000000000 | 1.00000000000000000000 | 0.50000000000000000000 |     2.0000000000000000 |     
+2.0000000000000000 |  0.00000000000000000000 | 33.3333333333333333 | 0.00000000000000000000
+ step12-fixture-orphan | 2013-12-31    |                0 |               1 |                       1 |                
+        |                        |                        | 1.00000000000000000000 | 1.00000000000000000000 | 
+-1.00000000000000000000 | 11.1111111111111111 | 0.00000000000000000000
+(3 rows)
+
+        relation        | view_oid |             checksum             
+------------------------+----------+----------------------------------
+ forecast_errors        |    16526 | 8c53410c1d8e8e34d47c6f8d7369b6ec
+ forecast_metrics_daily |    16531 | 3cb8728c320861bf300bf05ebe720f0c
+(2 rows)
+
+ROLLBACK
+Step 12 fixture and rerun verified

@@ -1,0 +1,12 @@
+docker :  Container low-carbon-london-forecast-datanode-1 Recreate 
+At line:12 char:111
++ ...  'healthy'){docker compose -f compose.yaml -f "$out/health.yaml" up - ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container low-...ode-1 Recreate :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container low-carbon-london-forecast-datanode-1 Recreated 
+ Container low-carbon-london-forecast-datanode-1 Starting 
+ Container low-carbon-london-forecast-datanode-1 Started 
+ Container low-carbon-london-forecast-datanode-1 Waiting 
+ Container low-carbon-london-forecast-datanode-1 Healthy 

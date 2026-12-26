@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from copy import deepcopy
-from datetime import date, datetime, time, timedelta
+from datetime import date, timedelta
 import hashlib
 import json
 import math
@@ -16,6 +14,11 @@ import sys
 from time import monotonic, sleep
 
 import yaml
+
+from run_demo_history import HistoryPhase
+from run_demo_stream import StreamPhase
+from run_demo_forecast import ForecastPhase
+from run_demo_recovery import RecoveryPhase
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVICES = ("postgres", "namenode", "datanode", "kafka")
@@ -82,7 +85,15 @@ def require_coverage(replay, actual, num_customers, days, extra_hours):
         require(snapshot.isdecimal() and 0 < int(snapshot) < 2**63, "Ingest did not publish a valid hourly snapshot")
 
 
-class Demo:
+def record_sample(phase, inputs, outputs):
+    folder = ROOT / "artifacts" / "demo-sample"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{phase}.json"
+    path.write_text(json.dumps({"input": inputs, "output": outputs}, indent=2), encoding="utf-8")
+    emit("sample_pass", phase=phase, file=str(path), **outputs)
+
+
+class Demo(HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase):
     def __init__(self, arguments):
         path = Path(arguments.config).resolve()
         raw = path.read_bytes()
@@ -220,114 +231,6 @@ class Demo:
             require(count == "0", "Requested run ID already exists; use a fresh run prefix")
             self.remembered("registered", "demo-status", self.run, self.config("base", self.data))
 
-    def history(self):
-        require(self.source.is_dir(), "Source CSV directory does not exist")
-        settings = deepcopy(self.data)
-        pin = settings["model"]["version"]
-        history_run = self.run + "-history"
-        if not pin:
-            settings["model"]["artifact_namespace"] = self.run
-        config = self.config("history", settings)
-        loaded = self.remembered("history-load", "load-history", history_run, config)
-        processed = self.remembered("history-process", "process-history", history_run, config,
-                                    "--bronze-snapshot-id", str(loaded["bronze_snapshot_id"]))
-        require(processed["waiting_hours"] == 0 and processed["complete_hours"] > 0,
-                "Demo history is incomplete")
-        if pin:
-            require(all(settings["streaming"].get(key) for key in ("history_run_id", "history_hourly_snapshot_id",
-                                                                   "history_cohort_sha256")),
-                    "A pinned model requires its compatible history run, snapshot and cohort hash in streaming config")
-        else:
-            trained = self.remembered("training", "retrain-model", history_run, config,
-                                      "--job-run-id", self.run + "-training", "--cutoff", f"{self.start}T00:00:00",
-                                      "--hourly-snapshot-id", str(processed["hourly_snapshot_id"]))
-            require(trained["promoted"] is False, "Demo training must not promote the model")
-            cohort = json.dumps(sorted(loaded["customer_ids"]), separators=(",", ":"), ensure_ascii=True).encode()
-            settings["streaming"].update(history_run_id=history_run, history_hourly_snapshot_id=str(processed["hourly_snapshot_id"]),
-                                         history_cohort_sha256=hashlib.sha256(cohort).hexdigest())
-            settings["model"]["version"] = trained["model_version"]
-        self.save("prepared", settings)
-
-    def stream_config(self, phase):
-        prepared = deepcopy(self.state["prepared"])
-        prepared["streaming"]["phase"] = phase
-        return self.config(phase, prepared)
-
-    def stream(self):
-        for phase in ("replay", "actual"):
-            run_id = self.run + "-" + phase
-            config = self.stream_config(phase)
-            self.remembered(f"{phase}-produce", "stream-replay", run_id, config,
-                            "--phase", phase, "--speed", str(self.speed))
-            self.remembered(f"{phase}-ingest", "stream-ingest", run_id, config, "--record-sigterm")
-        require_coverage(self.state["replay-ingest"], self.state["actual-ingest"], self.customers,
-                         (self.end - self.start).days, self.data["demo"]["extra_actual_hours"])
-
-    def wait_published_coverage(self):
-        sql = """
-        select coalesce((select metrics::text from ops.job_runs where run_id=:'run_id'
-            and job_key='stream_ingest' and status='SUCCESS' and metrics->>'hourly_snapshot_id' is not null
-            order by attempt desc limit 1),'null');
-        """
-
-        def ready():
-            results = [json.loads(read_query(sql, self.run + "-" + phase)) for phase in ("replay", "actual")]
-            if any(result is None for result in results):
-                return False
-            if any(str(result["hourly_snapshot_id"]) != str(self.state[f"{phase}-ingest"]["hourly_snapshot_id"])
-                   for phase, result in zip(("replay", "actual"), results)):
-                raise RuntimeError("Published source snapshot no longer matches the recorded demo snapshot")
-            require_coverage(*results, self.customers, (self.end - self.start).days, self.data["demo"]["extra_actual_hours"])
-            return True
-
-        wait_for(ready, self.wait["bronze_commit_timeout_seconds"], self.wait["poll_seconds"],
-                 "Timed out waiting for published replay and actual coverage")
-
-    def forecast_config(self, label, actual_run):
-        data = deepcopy(self.state["prepared"])
-        data["forecast"].update(replay_run_id=self.run + "-replay", actual_run_id=actual_run,
-                                replay_hourly_snapshot_id=str(self.state["replay-ingest"]["hourly_snapshot_id"]))
-        return self.config(label, data)
-
-    def forecast(self):
-        self.wait_published_coverage()
-        config = self.forecast_config("forecast", self.run + "-actual")
-        result = self.remembered("forecast", "forecast-generate", self.run + "-forecast", config)
-        expected = self.customers * 24 * (self.end - self.start).days
-        require(result["predictions"] == result["matched"] == expected and result["status_counts"] == {"GENERATED": expected},
-                "Full demo forecast did not cover the completed stream window")
-        emit("demo_complete", **result)
-
-    def recover(self):
-        from demo_recovery import recovery_cases
-
-        require("forecast" in self.state and (self.end - self.start).days == 1,
-                "Recovery requires a completed single-day demo for the same config and prefix")
-        self.wait_published_coverage()
-        results = dict(self.state.get("recovery", {}))
-        pending = {name: case for name, case in recovery_cases.items() if results.get(name, {}).get("verdict") != "PASS"}
-        attempts = dict(self.state.get("recovery_attempts", {}))
-        for name in pending:
-            attempts[name] = attempts.get(name, 0) + 1
-        self.save("recovery_attempts", attempts)
-        with ThreadPoolExecutor(max_workers=2) as workers:
-            cases = {workers.submit(case, self): name for name, case in pending.items()}
-            for future in as_completed(cases):
-                name = cases[future]
-                try:
-                    results[name] = future.result()
-                except Exception as exc:
-                    results[name] = {"case": name, "verdict": "NEEDS_FIX", "error": str(exc)}
-                (self.results / f"recovery-{name}.log").write_text(json.dumps(results[name], indent=2) + "\n", encoding="utf-8")
-                self.save("recovery", results)
-                emit("recovery_case", case=name, verdict=results[name]["verdict"])
-        require(all(item["verdict"] == "PASS" for item in results.values()), "One or more recovery cases failed")
-        emit("recovery_complete", results=results)
-
-    def recovery_name(self, name):
-        attempt = self.state["recovery_attempts"].get(name, 1)
-        return name if attempt == 1 else f"{name}-attempt-{attempt}"
-
     def run_phase(self, phase):
         if phase == "full" and "registered" in self.state:
             raise RuntimeError("Full demo requires a fresh prefix; resume a failed stage using --phase")
@@ -358,22 +261,35 @@ class Demo:
                 (self.results / "compose-ps-after-stop.txt").write_text(status, encoding="utf-8")
 
 
-def main(argv=None):
+def main(argv=None, *, phase=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", required=True)
+    parser.add_argument("--config")
+    parser.add_argument("--sample", action="store_true", help="Generate and verify local sample data")
     parser.add_argument("--date")
     parser.add_argument("--end-date")
     parser.add_argument("--run-prefix", default="london")
-    parser.add_argument("--phase", choices=("full", "history", "stream", "forecast", "recovery"), default="full")
+    stages = (HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase)
+    choices = (phase,) if phase else ("full", *(stage.phase for stage in stages))
+    parser.add_argument("--phase", choices=choices, default=phase or "full")
     parser.add_argument("--speed", type=float, default=1)
     parser.add_argument("--keep-services", action="store_true", help="Leave the existing Compose services running")
     options = parser.parse_args(argv)
+    if not options.sample and not options.config:
+        parser.error("--config is required unless using --sample")
     try:
+        if options.sample:
+            sys.path.insert(0, str(ROOT / "src"))
+            sample = {}
+            for stage in stages:
+                sample = stage.sample(sample)
+                if stage.phase == options.phase:
+                    break
+            return 0
         Demo(options).run_exclusively(options.phase)
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         emit("demo_failed", message=str(exc) if not isinstance(exc, subprocess.CalledProcessError) else
-             f"Docker Compose command failed with exit {exc.returncode}")
+             f"{exc.cmd[0]} failed with exit {exc.returncode}")
         return 1
 
 

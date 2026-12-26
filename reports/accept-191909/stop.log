@@ -1,0 +1,12 @@
+docker :  Container low-carbon-london-forecast-datanode-1 Stopping 
+At line:2 char:693
++ ... vices.log"; docker compose stop datanode namenode kafka *> "$out/stop ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container low-...ode-1 Stopping :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container low-carbon-london-forecast-kafka-1 Stopping 
+ Container low-carbon-london-forecast-kafka-1 Stopped 
+ Container low-carbon-london-forecast-datanode-1 Stopped 
+ Container low-carbon-london-forecast-namenode-1 Stopping 
+ Container low-carbon-london-forecast-namenode-1 Stopped 

@@ -38,6 +38,8 @@ Image Hadoop ghim digest của `apache/hadoop:3.4.3` trên Docker Hub, nên máy
 
 ## Chạy demo và xem dự báo
 
+Để chạy từng phần với dữ liệu mẫu tự sinh, xem [bốn script demo, bảng nghiệm thu và kịch bản trình bày](docs/DEMO_ACCEPTANCE.md).
+
 ```powershell
 .\.venv\Scripts\python.exe scripts/run_demo.py --config configs/demo-portable.yaml --run-prefix team-first --phase full --speed 0 --keep-services
 ```
