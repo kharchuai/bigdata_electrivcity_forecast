@@ -82,6 +82,60 @@ def require_coverage(replay, actual, num_customers, days, extra_hours):
         require(snapshot.isdecimal() and 0 < int(snapshot) < 2**63, "Ingest did not publish a valid hourly snapshot")
 
 
+def prepare_demo_history(demo):
+    """Archive CSV -> Bronze -> Silver -> model -> prepared streaming config."""
+    if not demo.source.is_dir():
+        raise RuntimeError("Source CSV directory does not exist")
+    settings = deepcopy(demo.data)
+    pin = settings["model"]["version"]
+    history_run = demo.run + "-history"
+    if not pin:
+        settings["model"]["artifact_namespace"] = demo.run
+    config = demo.config("history", settings)
+
+    # Keep source bytes, manifest and cohort; load historical events into Bronze.
+    loaded = demo.remembered("history-load", "load-history", history_run, config)
+
+    # Validate readings and aggregate complete hours from the exact Bronze snapshot.
+    processed = demo.remembered(
+        "history-process", "process-history", history_run, config,
+        "--bronze-snapshot-id", str(loaded["bronze_snapshot_id"]),
+    )
+    if processed["waiting_hours"] != 0 or processed["complete_hours"] <= 0:
+        raise RuntimeError("Demo history is incomplete")
+
+    if pin:
+        if not all(settings["streaming"].get(key) for key in (
+            "history_run_id", "history_hourly_snapshot_id", "history_cohort_sha256",
+        )):
+            raise RuntimeError(
+                "A pinned model requires its compatible history run, snapshot and cohort hash in streaming config"
+            )
+    else:
+        # Build train/validation/test frames, train and save the model plus manifest.
+        trained = demo.remembered(
+            "training", "retrain-model", history_run, config,
+            "--job-run-id", demo.run + "-training", "--cutoff", f"{demo.start}T00:00:00",
+            "--hourly-snapshot-id", str(processed["hourly_snapshot_id"]),
+        )
+        if trained["promoted"] is not False:
+            raise RuntimeError("Demo training must not promote the model")
+        cohort = json.dumps(
+            sorted(loaded["customer_ids"]), separators=(",", ":"), ensure_ascii=True,
+        ).encode()
+        settings["streaming"].update(
+            history_run_id=history_run,
+            history_hourly_snapshot_id=str(processed["hourly_snapshot_id"]),
+            history_cohort_sha256=hashlib.sha256(cohort).hexdigest(),
+        )
+        settings["model"]["version"] = trained["model_version"]
+
+    # Export both a readable YAML and the state consumed by subsequent demo phases.
+    demo.config("prepared", settings)
+    demo.save("prepared", settings)
+    return settings
+
+
 class Demo:
     def __init__(self, arguments):
         path = Path(arguments.config).resolve()
@@ -221,32 +275,11 @@ class Demo:
             self.remembered("registered", "demo-status", self.run, self.config("base", self.data))
 
     def history(self):
-        require(self.source.is_dir(), "Source CSV directory does not exist")
-        settings = deepcopy(self.data)
-        pin = settings["model"]["version"]
-        history_run = self.run + "-history"
-        if not pin:
-            settings["model"]["artifact_namespace"] = self.run
-        config = self.config("history", settings)
-        loaded = self.remembered("history-load", "load-history", history_run, config)
-        processed = self.remembered("history-process", "process-history", history_run, config,
-                                    "--bronze-snapshot-id", str(loaded["bronze_snapshot_id"]))
-        require(processed["waiting_hours"] == 0 and processed["complete_hours"] > 0,
-                "Demo history is incomplete")
-        if pin:
-            require(all(settings["streaming"].get(key) for key in ("history_run_id", "history_hourly_snapshot_id",
-                                                                   "history_cohort_sha256")),
-                    "A pinned model requires its compatible history run, snapshot and cohort hash in streaming config")
-        else:
-            trained = self.remembered("training", "retrain-model", history_run, config,
-                                      "--job-run-id", self.run + "-training", "--cutoff", f"{self.start}T00:00:00",
-                                      "--hourly-snapshot-id", str(processed["hourly_snapshot_id"]))
-            require(trained["promoted"] is False, "Demo training must not promote the model")
-            cohort = json.dumps(sorted(loaded["customer_ids"]), separators=(",", ":"), ensure_ascii=True).encode()
-            settings["streaming"].update(history_run_id=history_run, history_hourly_snapshot_id=str(processed["hourly_snapshot_id"]),
-                                         history_cohort_sha256=hashlib.sha256(cohort).hexdigest())
-            settings["model"]["version"] = trained["model_version"]
-        self.save("prepared", settings)
+        prepared = prepare_demo_history(self)
+        emit("history_prepared", run_id=self.run,
+             config=str(self.work / "prepared.yaml"),
+             history_hourly_snapshot_id=prepared["streaming"]["history_hourly_snapshot_id"],
+             model_version=prepared["model"]["version"])
 
     def stream_config(self, phase):
         prepared = deepcopy(self.state["prepared"])

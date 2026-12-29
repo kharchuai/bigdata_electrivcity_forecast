@@ -10,6 +10,7 @@ COPY infra/spark-defaults.conf /opt/spark/conf/spark-defaults.conf
 COPY src/ /app/src/
 COPY configs/ /app/configs/
 COPY sql/ /app/sql/
+COPY scripts/ /app/scripts/
 COPY tests/ /app/tests/
 COPY .env.example /app/.env.example
 RUN mkdir -p /app/data /app/scripts /app/reports /tmp/.ivy2 && \
