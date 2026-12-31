@@ -1,6 +1,8 @@
 # Step 13 — Orchestration Airflow
 
-Airflow 3.4.1 chạy trên Python 3.12 với LocalExecutor. Task gọi cùng CLI Python mà Spark runner sử dụng. Image dùng Java 17, Spark 4.1.3, các JAR Iceberg/JDBC và một virtualenv riêng cho dependency của ứng dụng. Metadata Airflow nằm trong database `airflow_metadata` của service `airflow-postgres`. Scheduler dùng network `pipeline` để kết nối PostgreSQL ứng dụng và HDFS. UI mặc định ở `http://127.0.0.1:18080`.
+Vòng đời dữ liệu: DAG train/forecast đọc run và snapshot đã ghim. Script host có chế độ tự dùng lại dữ liệu, vẫn chạy mới feature/train/predict; việc chọn dataset đó không tự trigger DAG Airflow. Xem [DATA_REUSE.md](DATA_REUSE.md).
+
+Airflow 3.4.1 chạy trên Python 3.12 với LocalExecutor. Task gọi cùng CLI Python mà Spark runner sử dụng. Image dùng Java 17, Spark 4.1.3, các JAR Iceberg/JDBC và một virtualenv riêng cho dependency của ứng dụng. Metadata Airflow nằm trong database `airflow_metadata` của service `airflow-postgres`. Scheduler dùng network `pipeline` để kết nối PostgreSQL ứng dụng và HDFS. UI theo `.env.example` ở `http://127.0.0.1:28080`; cổng lấy từ `AIRFLOW_PUBLISHED_PORT` trong `.env`. Compose dùng fallback `18080` nếu biến này chưa được đặt.
 
 ## DAG và dữ liệu đầu vào
 

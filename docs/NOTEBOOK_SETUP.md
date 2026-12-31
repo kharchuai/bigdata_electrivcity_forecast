@@ -1,5 +1,7 @@
 # Chạy lại notebook 01 và 02 trên Linux
 
+Vận hành hiện tại: dữ liệu Bronze/Silver trên HDFS có thể được dùng chung cho nhiều lượt mô hình mới. `run_demo.py` mặc định chọn dữ liệu tương thích nếu có; `--data-mode reuse` bắt buộc dùng dữ liệu đã lưu. CSV/Kafka chỉ được nhập khi chọn `--data-mode reload` hoặc chế độ `auto` chưa tìm được bộ phù hợp. Feature, train và predict vẫn chạy mới. Các lệnh ingest và số liệu nghiệm thu trong tài liệu này mô tả bước tạo dữ liệu; xem [DATA_REUSE.md](DATA_REUSE.md) cho quy trình dùng lại.
+
 Hướng dẫn dành cho Jupyter chạy trên máy host, dùng `.venv_lin`; PostgreSQL và
 HDFS chạy trong Docker Compose. Mở terminal tại **thư mục gốc repository**.
 

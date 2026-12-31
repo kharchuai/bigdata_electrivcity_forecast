@@ -1,5 +1,7 @@
 # Nghiệm thu dự báo điện ngày 19/12/2026
 
+Tài liệu này giữ biên bản và số liệu nghiệm thu lịch sử. Lệnh vận hành hiện tại và cách tách dữ liệu HDFS khỏi lượt feature/train/predict mới được cập nhật tại [DATA_REUSE.md](DATA_REUSE.md) và [README](../README.md); không cần ingest lại nguồn mỗi lần đổi model.
+
 **Luồng CSV → HDFS/Iceberg → Spark XGBoost → Kafka → PostgreSQL → dbt đạt sau khi tiếp tục từ checkpoint.** Hai hộ có đủ 48 cặp, MAE 0,020257 kW và RMSE 0,028956 kW. Đây là kết quả chạy Docker trên CSV tổng hợp của dự án. Hai DAG chưa chạy trên Airflow Scheduler và chưa đo tải benchmark trong lượt này.
 
 | Thông tin | Giá trị |

@@ -1,20 +1,22 @@
 # Step 14 — Demo và phục hồi
 
-`scripts/run_demo.py` là entrypoint chạy từ máy host có Python 3.10, PyYAML và Docker Compose. Script gọi các CLI ứng dụng trong Spark runner. Một prefix và ngày demo xác định nhóm run riêng cho history, training, replay, actual, forecast và recovery. Nhật ký dùng JSON từng dòng. Trạng thái tiến độ lưu trong thư mục artifacts của run và đối chiếu với `ops.job_runs` khi tiếp tục một giai đoạn.
+`scripts/run_demo.py` là entrypoint chạy từ máy host có Python 3.10, PyYAML và Docker Compose. Script gọi các CLI ứng dụng trong Spark runner. Một prefix và ngày demo xác định lượt mô hình và dự báo mới. Với `reload`, history/replay/actual cũng được tạo riêng; với `reuse`, các pha mô hình dùng lại run/snapshot dữ liệu cũ. Nhật ký dùng JSON từng dòng. Trạng thái tiến độ lưu trong thư mục artifacts của run và đối chiếu với `ops.job_runs` khi tiếp tục một giai đoạn.
 
 ## Chạy demo
 
 ```powershell
 docker compose build spark
-python scripts/run_demo.py --config artifacts/step14-20261214/demo.yaml --date 2013-12-31 --end-date 2014-01-01 --phase full --speed 0
+python scripts/run_demo.py --config artifacts/step14-20261214/demo.yaml --date 2013-12-31 --end-date 2014-01-01 --phase full --data-mode reload --speed 0
 python scripts/run_demo.py --config artifacts/step14-20261214/demo.yaml --date 2013-12-31 --end-date 2014-01-01 --phase recovery --speed 0
 ```
 
-Ngày và ngày kết thúc mặc định lấy từ YAML. `--date` và `--end-date` ghi đè hai giá trị đó. `--run-prefix` chọn nhóm run mới. `--speed 0` phát thông điệp ngay. Các giá trị dương điều chỉnh nhịp từ `demo.replay_sleep_seconds`. Cấu hình mẫu nghiệm thu dùng hai hộ có đủ dữ liệu trong 10 ngày lịch sử, ngày demo và giờ sau nửa đêm. Dòng CSV được trích từ tệp gốc và có bảng đối chiếu số dòng trong artifacts. Runner mount thư mục nguồn chỉ đọc.
+Ngày và ngày kết thúc mặc định lấy từ YAML. `--date` và `--end-date` ghi đè hai giá trị đó. `--run-prefix` chọn nhóm run mới. `--speed 0` phát thông điệp ngay. Các giá trị dương điều chỉnh nhịp từ `demo.replay_sleep_seconds`. Cấu hình mẫu nghiệm thu dùng hai hộ có đủ dữ liệu trong 10 ngày lịch sử, ngày demo và giờ sau nửa đêm. Dòng CSV được trích từ tệp gốc và có bảng đối chiếu số dòng trong artifacts. Ở nhánh reload, runner mount thư mục CSV nguồn chỉ đọc; nhánh reuse không mount thư mục này.
 
-Luồng đầy đủ kiểm tra bảng nguồn và topic, nạp lịch sử, xử lý Silver, huấn luyện hoặc sử dụng model ghim, sau đó phát và ingest riêng hai phase `replay` và `actual`. Forecast đọc 24 origin theo đồng hồ nguồn sau khi cả hai cửa sổ Silver đã đủ mẫu. Nếu dùng model pin, YAML phải khai báo history run, snapshot và cohort hash tương thích với manifest. Nếu huấn luyện, artifact mới nằm dưới `step14/<run>/models` và dùng `report_only`.
+Luồng nạp nguồn (`--data-mode reload`) kiểm tra bảng nguồn và topic, nạp lịch sử, xử lý Silver, huấn luyện hoặc sử dụng model ghim, sau đó phát và ingest riêng hai phase `replay` và `actual`. Forecast đọc 24 origin theo đồng hồ nguồn sau khi cả hai cửa sổ Silver đã đủ mẫu. Nếu dùng model pin, YAML phải khai báo history run, snapshot và cohort hash tương thích với manifest. Nếu huấn luyện, artifact mới nằm dưới `step14/<run>/models` và dùng `report_only`.
 
-Khi một giai đoạn gián đoạn, giữ nguyên config và prefix rồi gọi `--phase history`, `--phase stream` hoặc `--phase forecast` tương ứng. `stream` tiếp tục với checkpoint riêng của run. Khi kết thúc `full`, `forecast` hoặc `recovery`, script dừng bốn dịch vụ nguồn trong Compose là PostgreSQL, Kafka, namenode và datanode. Metadata Airflow và trạng thái pause của DAG thuộc môi trường Step 13.
+Mặc định `--data-mode auto` chọn dữ liệu tương thích từ state cũ, nếu có, để bỏ qua quét CSV và ingest. `--data-mode reuse` bắt buộc dùng dữ liệu HDFS/Iceberg có sẵn và vẫn chạy lại feature/train/predict. Xem [vòng đời dữ liệu](DATA_REUSE.md); model của lượt trước không được dùng lại khi `model.version` là null. Các ca recovery cần dữ liệu thử riêng được nạp bằng `reload`.
+
+Khi một giai đoạn gián đoạn, giữ nguyên config và prefix rồi gọi `--phase history`, `--phase stream` hoặc `--phase forecast` tương ứng. Ở nhánh reload, `stream` tiếp tục với checkpoint riêng của run; ở nhánh reuse, `stream` chỉ xác minh các snapshot nguồn đã ghim. Khi kết thúc `full`, `forecast` hoặc `recovery`, script dừng các dịch vụ nguồn của chế độ chạy, trừ khi có `--keep-services`: nhánh nạp nguồn dùng PostgreSQL, Kafka, namenode, datanode; nhánh reuse dùng PostgreSQL, namenode, datanode. Metadata Airflow và trạng thái pause của DAG thuộc môi trường Step 13.
 
 ## Các ca phục hồi
 

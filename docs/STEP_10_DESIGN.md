@@ -1,8 +1,10 @@
 # Step 10 — Replay Kafka và xử lý streaming
 
+Vận hành hiện tại: dữ liệu Bronze/Silver trên HDFS có thể được dùng chung cho nhiều lượt mô hình mới. `run_demo.py` mặc định chọn dữ liệu tương thích nếu có; `--data-mode reuse` bắt buộc dùng dữ liệu đã lưu. CSV/Kafka chỉ được nhập khi chọn `--data-mode reload` hoặc chế độ `auto` chưa tìm được bộ phù hợp. Feature, train và predict vẫn chạy mới. Các lệnh ingest và số liệu nghiệm thu trong tài liệu này mô tả bước tạo dữ liệu; xem [DATA_REUSE.md](DATA_REUSE.md) cho quy trình dùng lại.
+
 ## Run và cửa sổ
 
-Run mới lưu cấu hình qua `ops.runs`. File override riêng giữ 367 ngày lịch sử và dùng `demo.date: "2013-12-31"`, `demo.end_date: "2014-01-01"` cùng một giờ actual. Cấu hình mặc định của repo giữ nguyên. Tham chiếu lịch sử bằng run `london-training-367d-20131231-check`, snapshot giờ `6644567837513832446` và hash cohort `ed8e70060906a9215552d014f3fd711d4fc49eb9c5f2c0614ab393289c7d12ba`. Cohort và checksum CSV lấy từ manifest HDFS, có đối chiếu với metrics PostgreSQL.
+Run mới lưu cấu hình qua `ops.runs`. File override riêng giữ 367 ngày lịch sử và dùng `demo.date: "2013-12-31"`, `demo.end_date: "2014-01-01"` cùng một giờ actual. Các mốc và run ID trong phần này thuộc lượt nghiệm thu Step 10; khi vận hành hiện tại, dùng profile và snapshot của máy bạn theo [DATA_REUSE.md](DATA_REUSE.md). Tham chiếu lịch sử bằng run `london-training-367d-20131231-check`, snapshot giờ `6644567837513832446` và hash cohort `ed8e70060906a9215552d014f3fd711d4fc49eb9c5f2c0614ab393289c7d12ba`. Cohort và checksum CSV lấy từ manifest HDFS, có đối chiếu với metrics PostgreSQL.
 
 Replay lấy `reading_end` trong `(2013-12-31 00:00, 2014-01-01 00:00]`. Actual lấy `(2014-01-01 00:00, 2014-01-01 01:00]`. Runner thực tế chỉ phát replay. Phần actual có thể chạy trong run có cấu hình cho phép, sau khi được giao thực hiện.
 
