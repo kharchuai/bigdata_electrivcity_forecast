@@ -52,8 +52,29 @@ def finish_run(settings: Settings, run_id: str, *, status: str = "SUCCESS", erro
             raise StorageError("Cannot finish a missing or already finished run")
 
 
+def note_demo_error(settings: Settings, run_id: str, step: str, error: str) -> None:
+    execution = settings["demo"].get("execution_id")
+    if not isinstance(execution, str) or not execution.endswith("-step14") or not (
+        run_id == execution or run_id.startswith(execution + "-")
+    ):
+        raise StorageError("Demo error reporting requires an isolated Step 14 run")
+    message = safe_error(RuntimeError(error), settings)
+    with postgres_connection(settings) as connection:
+        row = connection.execute(
+            "UPDATE ops.runs SET error_message = %s WHERE run_id = %s AND status = 'RUNNING' "
+            "AND config->'demo'->>'execution_id' = %s RETURNING run_id",
+            (message, run_id, execution),
+        ).fetchone()
+        if row is None:
+            raise StorageError("Demo error reporting could not find the active owned run")
+        connection.execute(
+            "UPDATE ops.job_runs SET status='FAILED', completed_at=LOCALTIMESTAMP, error_message=%s "
+            "WHERE run_id=%s AND job_key=%s AND status='RUNNING'", (message, run_id, step),
+        )
+
+
 def start_job(settings: Settings, run_id: str, job_name: str, *, job_key: str | None = None,
-              source_snapshots: dict[str, int] | None = None) -> str:
+              source_snapshots: dict[str, int | str] | None = None) -> str:
     from psycopg.types.json import Jsonb
 
     execution_id = str(uuid4())
@@ -103,7 +124,8 @@ def track_job(settings: Settings, run_id: str, job_name: str, **kwargs: Any) -> 
     except BaseException as exc:
         try:
             finish_job(settings, execution_id, status="FAILED", error=safe_error(exc, settings),
-                       metrics={"runtime_seconds": time.perf_counter() - started})
+                       input_rows=result["input_rows"], output_rows=result["output_rows"],
+                       metrics={**result["metrics"], "runtime_seconds": time.perf_counter() - started})
         except Exception as tracking_error:
             LOG.error("Could not record failed job: %s", safe_error(tracking_error, settings))
         raise

@@ -41,19 +41,19 @@ Sơ đồ mô tả các bước cần nối. Hiện các module `replay.py`, `st
 
 | File | Thành phần cần xem | Chức năng |
 |---|---|---|
-| [local.yaml](/E:/dowload/project_bigdata/electricity_forecast/configs/local.yaml) | `hdfs`, `iceberg`, `postgres` | Khai báo root HDFS, alias catalog, ánh xạ tên bảng và tên biến môi trường kết nối. |
-| [config.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/config.py) | `Settings.warehouse`, `Settings.table()`, `postgres_kwargs()` | Ghép warehouse từ root HDFS; ghép tên bảng đầy đủ; chọn database nghiệp vụ hoặc catalog. |
-| [storage.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/storage.py) | `ICEBERG_SCHEMAS`, `PARTITIONS` | Định nghĩa cột và partition của 5 bảng Iceberg. |
-| [storage.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/storage.py) | `create_spark()` | Nối Spark với JDBC catalog PostgreSQL và warehouse HDFS. |
-| [storage.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/storage.py) | `init_iceberg_tables()` | Thực thi SQL tạo namespace và bảng Iceberg. |
-| [001_initial.sql](/E:/dowload/project_bigdata/electricity_forecast/sql/001_initial.sql) | Các lệnh `CREATE SCHEMA`, `CREATE TABLE`, `CREATE INDEX` | Định nghĩa đầy đủ 5 bảng PostgreSQL nghiệp vụ. |
-| [storage.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/storage.py) | `init_postgres()` | Đọc và thực thi file SQL trong một transaction. |
-| [infrastructure.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/infrastructure.py) | `initialize()` | Điều phối tạo bảng PostgreSQL rồi tạo Spark và bảng Iceberg. |
-| [cli.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/cli.py) | Lệnh `init`, `check-infra` | Điểm gọi từ dòng lệnh và Compose. |
-| [compose.yaml](/E:/dowload/project_bigdata/electricity_forecast/compose.yaml) | `postgres`, `hdfs-init`, `kafka-init`, `init`, `volumes` | Dựng dịch vụ, tạo thư mục HDFS/topic Kafka, chạy khởi tạo bảng, gắn volume lưu bền. |
-| [postgres-init.sh](/E:/dowload/project_bigdata/electricity_forecast/infra/postgres-init.sh) | Script entrypoint PostgreSQL | Tạo role/database catalog nếu chưa có; chạy khi khởi tạo volume PostgreSQL mới. Database nghiệp vụ được image PostgreSQL tạo qua `POSTGRES_DB`. |
-| [metrics.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/metrics.py) | `start_run()`, `finish_run()`, `start_job()`, `finish_job()`, `record_forecast_status()` | Ghi/cập nhật các bảng vận hành PostgreSQL. |
-| [contracts.py](/E:/dowload/project_bigdata/electricity_forecast/src/electricity_forecast/contracts.py) | Các hằng khóa và `ReadingEvent` | Quy ước khóa nghiệp vụ, thời gian, đơn vị và kiểm tra sự kiện số đo. |
+| [local.yaml](configs/local.yaml) | `hdfs`, `iceberg`, `postgres` | Khai báo root HDFS, alias catalog, ánh xạ tên bảng và tên biến môi trường kết nối. |
+| [config.py](src/electricity_forecast/config.py) | `Settings.warehouse`, `Settings.table()`, `postgres_kwargs()` | Ghép warehouse từ root HDFS; ghép tên bảng đầy đủ; chọn database nghiệp vụ hoặc catalog. |
+| [storage.py](src/electricity_forecast/storage.py) | `ICEBERG_SCHEMAS`, `PARTITIONS` | Định nghĩa cột và partition của 5 bảng Iceberg. |
+| [storage.py](src/electricity_forecast/storage.py) | `create_spark()` | Nối Spark với JDBC catalog PostgreSQL và warehouse HDFS. |
+| [storage.py](src/electricity_forecast/storage.py) | `init_iceberg_tables()` | Thực thi SQL tạo namespace và bảng Iceberg. |
+| [001_initial.sql](sql/001_initial.sql) | Các lệnh `CREATE SCHEMA`, `CREATE TABLE`, `CREATE INDEX` | Định nghĩa đầy đủ 5 bảng PostgreSQL nghiệp vụ. |
+| [storage.py](src/electricity_forecast/storage.py) | `init_postgres()` | Đọc và thực thi file SQL trong một transaction. |
+| [infrastructure.py](src/electricity_forecast/infrastructure.py) | `initialize()` | Điều phối tạo bảng PostgreSQL rồi tạo Spark và bảng Iceberg. |
+| [cli.py](src/electricity_forecast/cli.py) | Lệnh `init`, `check-infra` | Điểm gọi từ dòng lệnh và Compose. |
+| [compose.yaml](compose.yaml) | `postgres`, `hdfs-init`, `kafka-init`, `init`, `volumes` | Dựng dịch vụ, tạo thư mục HDFS/topic Kafka, chạy khởi tạo bảng, gắn volume lưu bền. |
+| [postgres-init.sh](infra/postgres-init.sh) | Script entrypoint PostgreSQL | Tạo role/database catalog nếu chưa có; chạy khi khởi tạo volume PostgreSQL mới. Database nghiệp vụ được image PostgreSQL tạo qua `POSTGRES_DB`. |
+| [metrics.py](src/electricity_forecast/metrics.py) | `start_run()`, `finish_run()`, `start_job()`, `finish_job()`, `record_forecast_status()` | Ghi/cập nhật các bảng vận hành PostgreSQL. |
+| [contracts.py](src/electricity_forecast/contracts.py) | Các hằng khóa và `ReadingEvent` | Quy ước khóa nghiệp vụ, thời gian, đơn vị và kiểm tra sự kiện số đo. |
 
 Luồng khởi tạo trong code:
 
@@ -105,7 +105,7 @@ Service `hdfs-init` tạo các thư mục sau dưới `hdfs.root_uri`:
 hdfs://namenode:8020/electricity/
 ├── source/         # dành cho bản nguồn/checksum; chưa có code nạp nguồn
 ├── warehouse/      # file dữ liệu và metadata của bảng Iceberg
-├── models/         # dành cho model; chưa có code lưu model
+├── models/         # model Spark đã retrain, lưu theo version bất biến
 ├── checkpoints/    # dành cho tiến độ streaming; stream chưa triển khai
 └── spark-events/   # Spark event log, được create_spark() cấu hình sử dụng
 ```
@@ -419,10 +419,44 @@ Snapshot ID thuộc từng bảng, không phải một phiên bản chung cho to
 | Hạ tầng | Compose cho PostgreSQL, HDFS, Kafka, môi trường Spark; helper tạo thư mục/topic. | Không khẳng định dịch vụ đang chạy hoặc dữ liệu hiện có nếu chưa kiểm tra runtime. |
 | Bảng Iceberg | 5 schema, partition, khởi tạo, đọc theo snapshot, hàm MERGE. | Chưa có job nguồn và xử lý thực tế gọi xuyên suốt các hàm này. |
 | PostgreSQL | 5 bảng, PK/FK/CHECK/index; hàm ghi run/job/forecast status. | Chưa có hàm ứng dụng ghi prediction/actual và luồng nối model. |
-| Nguồn/Kafka/Silver/Gold/ML | Đã có hợp đồng `ReadingEvent` và quy ước dữ liệu. | `replay.py`, `stream.py`, `processing.py`, `features.py`, `ml.py` đang rỗng. |
+| Nguồn/Kafka/Silver/Gold/ML | London history/replay, xử lý hourly, tạo features, time split, retrain estimator cấu hình và lưu artifact versioned. | `stream.py` và luồng inference/prediction vẫn chưa được triển khai; retrain không tự promote artifact. |
 | dbt | Có tên file/thư mục khung. | Các file dbt đang rỗng; chưa tạo schema/bảng/view `reporting`. |
-| Airflow | Có file DAG khung. | `dags/pipeline.py` đang rỗng; Compose hiện chưa dựng Airflow/database metadata Airflow. |
+| Airflow | Có DAG lịch retrain lịch sử theo quý. | Compose chưa dựng scheduler/worker Airflow; DAG chưa được chạy trên hạ tầng. |
 | Kiểm tra | Có test local, test PostgreSQL và test cả stack theo biến môi trường bật riêng. | Test có trong repo không đồng nghĩa đã chạy thành công trên hạ tầng hiện tại. |
+
+### Retrain model
+
+Notebook [01_london_eda.ipynb](notebooks/01_london_eda.ipynb) làm EDA trên tối đa
+5 hộ, 20 ngày đầu train và 5.000 dòng Pandas, tự pin Silver readings snapshot.
+Notebook [02_small_model_ablation.ipynb](notebooks/02_small_model_ablation.ipynb)
+so sánh Spark GBT, XGBoost, LightGBM và Random Forest trên cùng feature logic.
+Cả bốn estimator và tham số model được khai báo trực tiếp trong notebook;
+XGBoost dùng `xgboost.spark.SparkXGBRegressor`, không gọi factory estimator của
+pipeline hay lấy tham số từ cấu hình model production.
+Winner được chọn theo validation MAE; test vẫn có split nhưng không được count,
+cache hay đánh giá trong notebook. Notebook hiển thị bảng validation và winner,
+không lưu model, checkpoint hay manifest và không tự cập nhật YAML.
+
+**[Hướng dẫn chạy lại notebook trên Linux](docs/NOTEBOOK_SETUP.md)** có các lệnh
+khởi động Docker/Jupyter, thiết lập host HDFS, chọn kernel, theo dõi và xử lý lỗi.
+Lệnh `retrain-model` bên dưới là luồng CLI riêng, dùng estimator trong
+`training.algorithm` và `training.params`.
+
+```powershell
+docker compose build spark
+docker compose run --rm --no-deps runner python3 -m electricity_forecast retrain-model `
+  --run-id <successful-load-history-run> `
+  --hourly-snapshot-id <pinned-hourly-snapshot> `
+  --cutoff 2014-01-01T00:00:00
+```
+
+Với cấu hình local hiện tại, timeline dùng lịch sử từ `2012-12-30`: warmup 7
+ngày, train 240 ngày, validation 60 ngày và test 60 ngày, kết thúc trước cutoff
+`2014-01-01`. Demo replay bắt đầu `2014-01-01`, kết thúc trước `2014-02-28`.
+Notebook tính mốc từ YAML; các ngày cũ trong hồ sơ nghiệm thu/DAG bên dưới mô tả
+cấu hình lịch sử, không phải lịch chạy lại notebook hiện tại.
+
+`dags/pipeline.py` mô phỏng retrain mỗi ba tháng tại các cutoff `2013-02-02`, `2013-05-02`, `2013-08-02`, `2013-11-02` và `2014-02-02`. DAG lấy `run_id` từ Airflow Variable `LOW_CARBON_LONDON_RUN_ID` và snapshot từ `LOW_CARBON_LONDON_HOURLY_SNAPSHOT_ID`. Cần cấu hình hai Variable này, cài Airflow và triển khai worker có source/dependencies, Spark và quyền truy cập HDFS/PostgreSQL. DAG có `catchup=True` và ngày kết thúc lịch sử; đây là backfill mô phỏng trên bộ dữ liệu kết thúc năm 2014, không phải lịch live chạy theo thời gian hiện tại. Compose hiện chưa cung cấp Airflow scheduler/worker. Drift detection, promotion tự động và pipeline inference vẫn chưa được triển khai.
 
 Không tính bảng nội bộ JDBC catalog vào 5 bảng nghiệp vụ. Các bảng catalog do thư viện Iceberg quản lý, không được `001_initial.sql` định nghĩa; tài liệu này không tự chốt schema nội bộ khi chưa kiểm kê runtime.
 

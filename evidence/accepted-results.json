@@ -1,0 +1,439 @@
+{
+  "provenance": {
+    "source_checkout_head": "d798c15",
+    "source_checkout_branch": "feature/verify-steps-08-09",
+    "projection": "Selected fields from accepted local artifacts. No CSV rows, passwords or state volumes.",
+    "source_artifacts": {
+      "08-09": "artifacts/claude-handoff-20261213/Claude-Code-Handoff/evidence/model-reload-verification.json",
+      "10": "artifacts/step10-20261213/verification.json",
+      "11": "artifacts/step11-20261213/verification.json",
+      "12": "artifacts/step12-20261213/verification.json",
+      "13": "artifacts/step13-20261214/verification.json",
+      "14": "artifacts/step14-20261214/verification.json",
+      "15": "reports/benchmark/step15-20261214-matrix-v6/verification.json",
+      "16": "artifacts/step16-20261214/verification.json"
+    }
+  },
+  "08-09": {
+    "run_id": "london-training-367d-20131231-check",
+    "model_version": "spark_xgboost-20131231T000000-s6644567837513832446-974e92b8",
+    "hourly_snapshot_id": "6644567837513832446",
+    "hourly_rows_verified": 440400,
+    "cohort_size": 50,
+    "split_rows": {
+      "test": 72000,
+      "train": 287950,
+      "validation": 71950
+    },
+    "test_metrics": {
+      "mae": 0.20588080970986583,
+      "rmse": 0.40334309446083927
+    },
+    "promoted": false
+  },
+  "10": {
+    "run_id": "london-stream-20131231-step10",
+    "bronze_rows": 2400,
+    "readings_rows": 2400,
+    "complete_hours": 1200,
+    "quarantine_rows": 0
+  },
+  "11": {
+    "run_id": "london-forecast-20131231-step11",
+    "predictions": 1200,
+    "actuals": 1200,
+    "statuses": 1200,
+    "wrong_targets": 0,
+    "metrics": {
+      "matched": 1200,
+      "mae_kw": 0.19140354451627659,
+      "rmse_kw": 0.37154255045089324
+    },
+    "source_snapshots": {
+      "hourly_history_snapshot_id": "6644567837513832446",
+      "hourly_replay_snapshot_id": "7384831663247957126",
+      "hourly_actual_snapshot_id": "2331023216305604460"
+    }
+  },
+  "12": {
+    "verdict": "PASS",
+    "dbt_core": "1.11.17",
+    "dbt_postgres": "1.11.0",
+    "tested": {
+      "fixture-build": {
+        "passed": 33,
+        "warnings": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "fixture-test": {
+        "passed": 31,
+        "warnings": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "fixture-rebuild": {
+        "passed": 33,
+        "warnings": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "live-build": {
+        "passed": 33,
+        "warnings": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "live-test": {
+        "passed": 31,
+        "warnings": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "live-rebuild": {
+        "passed": 33,
+        "warnings": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "report_rerun_identical": true
+  },
+  "13": {
+    "verdict": "PASS",
+    "predictions": 50,
+    "actuals": 50,
+    "statuses": {
+      "GENERATED": 50
+    },
+    "wrong_window": 0,
+    "metrics": {
+      "run_id": "london-forecast-20131231-step13-01",
+      "mae_kw": 0.14629397606558417,
+      "rmse_kw": 0.23814771976575802,
+      "model_version": "spark_xgboost-20131231T000000-s6644567837513832446-974e92b8",
+      "source_snapshots": {
+        "hourly_actual_snapshot_id": "2331023216305604460",
+        "hourly_replay_snapshot_id": "7384831663247957126",
+        "hourly_history_snapshot_id": "6644567837513832446"
+      }
+    }
+  },
+  "14": {
+    "verdict": "PASS",
+    "forecast": {
+      "run_id": "london-demo-2013-12-31-step14-forecast",
+      "customers": 2,
+      "origin_times": 24,
+      "predictions": 48,
+      "complete_actuals": 48,
+      "status_counts": {
+        "GENERATED": 48
+      },
+      "matched": 48,
+      "mae_kw": 0.1624603126772369,
+      "rmse_kw": 0.209613793125284,
+      "source_snapshots": {
+        "hourly_history_snapshot_id": "6102591171771932134",
+        "hourly_replay_snapshot_id": "5838275609683324472",
+        "hourly_actual_snapshot_id": "2982223479076788515"
+      }
+    },
+    "training": {
+      "model_version": "spark_xgboost-20131231T000000-s6102591171771932134-06b3fdfb",
+      "algorithm": "spark_xgboost",
+      "promoted": false
+    },
+    "recovery": {
+      "duplicate": "PASS",
+      "missing": "PASS",
+      "restart": "PASS",
+      "retry": "PASS"
+    },
+    "fixture_rows": 1060
+  },
+  "15": {
+    "benchmark_id": "step15-20261214-matrix-v6",
+    "confirmed_scope_verdict": "PASS",
+    "original_plan": {
+      "status": "UNRESOLVED",
+      "detail": "The original handover names Step 15 Benchmarking without detailed acceptance criteria. No original plan found that confirms whether the configured recovery pause/catch-up or any additional workload is required. Recovery was not run."
+    },
+    "pinned_hourly_inputs": {
+      "history": {
+        "run_id": "london-demo-2013-12-31-step14-history",
+        "snapshot_id": "6102591171771932134"
+      },
+      "replay": {
+        "run_id": "london-demo-2013-12-31-step14-replay",
+        "snapshot_id": "5838275609683324472"
+      },
+      "actual": {
+        "run_id": "london-demo-2013-12-31-step14-actual",
+        "snapshot_id": "2982223479076788515"
+      }
+    },
+    "matrix": {
+      "cells": 9,
+      "records_expected": 36,
+      "records_observed": 36,
+      "warmups_expected": 9,
+      "warmups_observed": 9,
+      "measured_expected": 27,
+      "measured_observed": 27,
+      "per_cell": {
+        "feature-c50-d30": {
+          "workload": "feature_job",
+          "warmup_expected": 1,
+          "measured_expected": 3,
+          "failures": [],
+          "measured_successful": 3,
+          "elapsed_wall_seconds": {
+            "min": 10.035622202000013,
+            "median": 11.702004286000374,
+            "max": 12.340789797999605,
+            "range": 2.305167595999592,
+            "sample_stdev": 1.190145217040344
+          },
+          "feature_rows_per_second": {
+            "min": 97.23850901297382,
+            "median": 102.54653567642366,
+            "max": 119.5740509004863,
+            "range": 22.335541887512477,
+            "sample_stdev": 11.66896063048179
+          },
+          "verdict": "PASS"
+        },
+        "feature-c50-d60": {
+          "workload": "feature_job",
+          "warmup_expected": 1,
+          "measured_expected": 3,
+          "failures": [],
+          "measured_successful": 3,
+          "elapsed_wall_seconds": {
+            "min": 9.147728097999789,
+            "median": 9.174636752000879,
+            "max": 9.666697613998622,
+            "range": 0.5189695159988332,
+            "sample_stdev": 0.2921692791591247
+          },
+          "feature_rows_per_second": {
+            "min": 124.13753361460749,
+            "median": 130.79536906333587,
+            "max": 131.18011238904094,
+            "range": 7.042578774433451,
+            "sample_stdev": 3.959644682778144
+          },
+          "verdict": "PASS"
+        },
+        "feature-c100-d30": {
+          "workload": "feature_job",
+          "warmup_expected": 1,
+          "measured_expected": 3,
+          "failures": [],
+          "measured_successful": 3,
+          "elapsed_wall_seconds": {
+            "min": 7.569901114000459,
+            "median": 9.823714809999728,
+            "max": 10.07144299600077,
+            "range": 2.5015418820003106,
+            "sample_stdev": 1.3783297390812617
+          },
+          "feature_rows_per_second": {
+            "min": 238.29753104426118,
+            "median": 244.30676647463326,
+            "max": 317.04509264476695,
+            "range": 78.74756160050578,
+            "sample_stdev": 43.83330823037782
+          },
+          "verdict": "PASS"
+        },
+        "feature-c100-d60": {
+          "workload": "feature_job",
+          "warmup_expected": 1,
+          "measured_expected": 3,
+          "failures": [],
+          "measured_successful": 3,
+          "elapsed_wall_seconds": {
+            "min": 8.773912657999972,
+            "median": 9.90469921499971,
+            "max": 12.679307454000082,
+            "range": 3.9053947960001096,
+            "sample_stdev": 2.0095288680867798
+          },
+          "feature_rows_per_second": {
+            "min": 189.2847861531148,
+            "median": 242.30922594453267,
+            "max": 273.53816860847166,
+            "range": 84.25338245535687,
+            "sample_stdev": 42.59395600761123
+          },
+          "verdict": "PASS"
+        },
+        "feature-c370-d30": {
+          "workload": "feature_job",
+          "warmup_expected": 1,
+          "measured_expected": 3,
+          "failures": [],
+          "measured_successful": 3,
+          "elapsed_wall_seconds": {
+            "min": 10.511346582999977,
+            "median": 11.225604176999695,
+            "max": 12.698836257999574,
+            "range": 2.187489674999597,
+            "sample_stdev": 1.1154735730698524
+          },
+          "feature_rows_per_second": {
+            "min": 699.276675404495,
+            "median": 791.0487364407843,
+            "max": 844.8013705838264,
+            "range": 145.5246951793314,
+            "sample_stdev": 73.58543081706851
+          },
+          "verdict": "PASS"
+        },
+        "feature-c370-d60": {
+          "workload": "feature_job",
+          "warmup_expected": 1,
+          "measured_expected": 3,
+          "failures": [],
+          "measured_successful": 3,
+          "elapsed_wall_seconds": {
+            "min": 10.905227718001697,
+            "median": 12.821742285001164,
+            "max": 14.469716998999502,
+            "range": 3.5644892809978046,
+            "sample_stdev": 1.7839297714992082
+          },
+          "feature_rows_per_second": {
+            "min": 613.6954855864839,
+            "median": 692.5735834191424,
+            "max": 814.2883605577009,
+            "range": 200.59287497121704,
+            "sample_stdev": 101.05587792636122
+          },
+          "verdict": "PASS"
+        },
+        "producer-r100": {
+          "workload": "kafka_producer",
+          "warmup_expected": 1,
+          "measured_expected": 3,
+          "failures": [],
+          "measured_successful": 3,
+          "elapsed_wall_seconds": {
+            "min": 10.136093552999228,
+            "median": 10.172518683999442,
+            "max": 10.501631068998904,
+            "range": 0.36553751599967654,
+            "sample_stdev": 0.20135351488184103
+          },
+          "acknowledged_messages_per_second": {
+            "min": 95.22330325924577,
+            "median": 98.30407110216666,
+            "max": 98.65733724449537,
+            "range": 3.4340339852495987,
+            "sample_stdev": 1.8889378356252884
+          },
+          "verdict": "PASS"
+        },
+        "producer-r500": {
+          "workload": "kafka_producer",
+          "warmup_expected": 1,
+          "measured_expected": 3,
+          "failures": [],
+          "measured_successful": 3,
+          "elapsed_wall_seconds": {
+            "min": 3.446725449000951,
+            "median": 5.44005282299986,
+            "max": 5.643637523999132,
+            "range": 2.196912074998181,
+            "sample_stdev": 1.213893420341284
+          },
+          "acknowledged_messages_per_second": {
+            "min": 177.1906852181022,
+            "median": 183.82174448235605,
+            "max": 290.13044839119823,
+            "range": 112.93976317309603,
+            "sample_stdev": 63.37836326294506
+          },
+          "verdict": "PASS"
+        },
+        "producer-r1000": {
+          "workload": "kafka_producer",
+          "warmup_expected": 1,
+          "measured_expected": 3,
+          "failures": [],
+          "measured_successful": 3,
+          "elapsed_wall_seconds": {
+            "min": 3.0508375389999856,
+            "median": 4.364527236999493,
+            "max": 4.758372958000109,
+            "range": 1.7075354190001235,
+            "sample_stdev": 0.8941077751703519
+          },
+          "acknowledged_messages_per_second": {
+            "min": 210.15586815630544,
+            "median": 229.11988989842482,
+            "max": 327.77884342139816,
+            "range": 117.62297526509272,
+            "sample_stdev": 63.15112501121998
+          },
+          "verdict": "PASS"
+        }
+      }
+    },
+    "messages_acknowledged": 12000,
+    "largest_feature_input_rows": 541680,
+    "largest_feature_output_rows": 8880
+  },
+  "16": {
+    "verdict": "PASS",
+    "citations_matched": 107,
+    "supporting_checks_matched": 5,
+    "non_opt_in_tests": {
+      "tests_run": 152,
+      "passed": 119,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 33
+    },
+    "unresolved": [
+      {
+        "status": "UNRESOLVED",
+        "item": "Step 15 recovery pause/catch-up",
+        "reason": "The original Step 15 plan did not confirm this scenario in the available material.",
+        "artifact": "reports/benchmark/step15-20261214-matrix-v6/verification.json#original_plan"
+      },
+      {
+        "status": "NOT VERIFIED",
+        "item": "Separate Step 08 and Step 09 verification.json files",
+        "reason": "The retained acceptance evidence is the profiling/model manifest and model reload verification.",
+        "artifact": "artifacts/claude-handoff-20261213/Claude-Code-Handoff/evidence/"
+      },
+      {
+        "status": "NOT VERIFIED",
+        "item": "Total original CSV rows visited by the Step 14 fixture extraction",
+        "reason": "The retained fixture and lineage support the demo input count, not the complete original scan.",
+        "artifact": "artifacts/step14-20261214/source-lineage.csv"
+      },
+      {
+        "status": "NOT VERIFIED",
+        "item": "Production-scale throughput and continuous enabled Airflow scheduling",
+        "reason": "The preserved observations cover generated benchmark fixtures and manually tested Airflow tasks.",
+        "artifact": "artifacts/step13-20261214/verification.json"
+      }
+    ]
+  },
+  "real_demo_rerun": {
+    "verdict": "PASS",
+    "demo_run": "trial-20261214-773724-demo-2013-12-31-step14",
+    "baseline_forecast_rows_airflow_and_services_match": true,
+    "forecast": {
+      "predictions": 48,
+      "complete_actuals": 48,
+      "matched": 48,
+      "mae_kw": 0.1624603126772369,
+      "rmse_kw": 0.209613793125284
+    }
+  }
+}

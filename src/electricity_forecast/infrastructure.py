@@ -59,6 +59,43 @@ def check_infrastructure(settings: Settings) -> dict[str, str]:
     finally:
         try:
             if created:
-                spark.sql(f"DROP TABLE {sql_identifier(test_table)} PURGE")
+                expected_location = (
+                    settings.warehouse.rstrip("/")
+                    + "/"
+                    + test_table.split(".", 1)[1].replace(".", "/")
+                )
+
+                location_row = (
+                    spark.sql(
+                        f"DESCRIBE TABLE EXTENDED {sql_identifier(test_table)}"
+                    )
+                    .where("col_name = 'Location'")
+                    .first()
+                )
+
+                if (
+                    location_row is None
+                    or location_row.data_type.rstrip("/") != expected_location
+                    or not expected_location.startswith("hdfs://")
+                ):
+                    raise StorageError(
+                        f"Unexpected test table location: {test_table}"
+                    )
+
+                LOG.info("Cleaning up test table %s", test_table)
+
+                spark.sql(f"DROP TABLE {sql_identifier(test_table)}")
+
+                path = spark._jvm.org.apache.hadoop.fs.Path(expected_location)
+                fs = path.getFileSystem(
+                    spark.sparkContext._jsc.hadoopConfiguration()
+                )
+
+                if fs.exists(path) and not fs.delete(path, True):
+                    raise StorageError(
+                        f"Failed to delete test directory: {expected_location}"
+                    )
+
+                LOG.info("Test table cleanup completed")
         finally:
             spark.stop()

@@ -1,0 +1,83 @@
+docker :  Container low-carbon-london-forecast-dbt-run-8d55d5c18d9b Creating 
+At line:13 char:521
++ ... ld','test'){docker compose run --rm --no-deps -T dbt $cmd *> "$out/db ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container low-...18d9b Creating :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container low-carbon-london-forecast-dbt-run-8d55d5c18d9b Created 
+14:50:08  Running with dbt=1.11.17
+14:50:09  Registered adapter: postgres=1.11.0
+14:50:10  Unable to do partial parsing because saved manifest not found. Starting full parse.
+14:50:18  Found 2 models, 31 data tests, 3 sources, 481 macros
+14:50:18  
+14:50:18  Concurrency: 2 threads (target='local')
+14:50:18  
+14:50:22  2 of 31 START test not_null_forecast_errors_customer_id ........................ [RUN]
+14:50:22  1 of 31 START test daily_contract .............................................. [RUN]
+14:50:22  2 of 31 PASS not_null_forecast_errors_customer_id .............................. [PASS in 0.33s]
+14:50:22  3 of 31 START test not_null_forecast_errors_forecast_origin .................... [RUN]
+14:50:22  1 of 31 PASS daily_contract .................................................... [PASS in 0.42s]
+14:50:22  4 of 31 START test not_null_forecast_errors_run_id ............................. [RUN]
+14:50:22  4 of 31 PASS not_null_forecast_errors_run_id ................................... [PASS in 0.08s]
+14:50:22  5 of 31 START test not_null_forecast_errors_target_end ......................... [RUN]
+14:50:22  3 of 31 PASS not_null_forecast_errors_forecast_origin .......................... [PASS in 0.31s]
+14:50:22  6 of 31 START test not_null_forecast_errors_target_start ....................... [RUN]
+14:50:22  5 of 31 PASS not_null_forecast_errors_target_end ............................... [PASS in 0.37s]
+14:50:22  7 of 31 START test not_null_forecast_metrics_daily_forecast_date ............... [RUN]
+14:50:23  6 of 31 PASS not_null_forecast_errors_target_start ............................. [PASS in 0.22s]
+14:50:23  8 of 31 START test not_null_forecast_metrics_daily_run_id ...................... [RUN]
+14:50:23  8 of 31 PASS not_null_forecast_metrics_daily_run_id ............................ [PASS in 0.22s]
+14:50:23  9 of 31 START test report_relationships ........................................ [RUN]
+14:50:23  7 of 31 PASS not_null_forecast_metrics_daily_forecast_date ..................... [PASS in 0.71s]
+14:50:23  10 of 31 START test source_accepted_values_ops_forecast_status_status__WAITING_FOR_DATA__MISSING_FEATURES__READY__GENERATED__LATE__FAILED  [RUN]
+14:50:24  9 of 31 PASS report_relationships .............................................. [PASS in 0.93s]
+14:50:24  11 of 31 START test source_contracts ........................................... [RUN]
+14:50:24  10 of 31 PASS source_accepted_values_ops_forecast_status_status__WAITING_FOR_DATA__MISSING_FEATURES__READY__GENERATED__LATE__FAILED  [PASS in 0.48s]
+14:50:24  12 of 31 START test source_not_null_forecast_actual_hourly_actual_kw ........... [RUN]
+14:50:24  12 of 31 PASS source_not_null_forecast_actual_hourly_actual_kw ................. [PASS in 0.39s]
+14:50:24  13 of 31 START test source_not_null_forecast_actual_hourly_customer_id ......... [RUN]
+14:50:25  11 of 31 PASS source_contracts ................................................. [PASS in 0.79s]
+14:50:25  14 of 31 START test source_not_null_forecast_actual_hourly_hour_end ............ [RUN]
+14:50:25  13 of 31 PASS source_not_null_forecast_actual_hourly_customer_id ............... [PASS in 0.19s]
+14:50:25  14 of 31 PASS source_not_null_forecast_actual_hourly_hour_end .................. [PASS in -0.03s]
+14:50:25  15 of 31 START test source_not_null_forecast_actual_hourly_hour_start .......... [RUN]
+14:50:25  16 of 31 START test source_not_null_forecast_actual_hourly_run_id .............. [RUN]
+14:50:25  15 of 31 PASS source_not_null_forecast_actual_hourly_hour_start ................ [PASS in 0.11s]
+14:50:25  17 of 31 START test source_not_null_forecast_actual_hourly_sample_count ........ [RUN]
+14:50:25  16 of 31 PASS source_not_null_forecast_actual_hourly_run_id .................... [PASS in 0.13s]
+14:50:25  18 of 31 START test source_not_null_forecast_actual_hourly_source_snapshot_id .. [RUN]
+14:50:25  18 of 31 PASS source_not_null_forecast_actual_hourly_source_snapshot_id ........ [PASS in 0.09s]
+14:50:25  19 of 31 START test source_not_null_forecast_predictions_customer_id ........... [RUN]
+14:50:25  17 of 31 PASS source_not_null_forecast_actual_hourly_sample_count .............. [PASS in 0.16s]
+14:50:25  20 of 31 START test source_not_null_forecast_predictions_forecast_origin ....... [RUN]
+14:50:25  20 of 31 PASS source_not_null_forecast_predictions_forecast_origin ............. [PASS in 0.04s]
+14:50:25  21 of 31 START test source_not_null_forecast_predictions_model_version ......... [RUN]
+14:50:25  19 of 31 PASS source_not_null_forecast_predictions_customer_id ................. [PASS in 0.13s]
+14:50:25  22 of 31 START test source_not_null_forecast_predictions_predicted_kw .......... [RUN]
+14:50:25  22 of 31 PASS source_not_null_forecast_predictions_predicted_kw ................ [PASS in 0.06s]
+14:50:25  23 of 31 START test source_not_null_forecast_predictions_run_id ................ [RUN]
+14:50:25  21 of 31 PASS source_not_null_forecast_predictions_model_version ............... [PASS in 0.23s]
+14:50:25  24 of 31 START test source_not_null_forecast_predictions_target_end ............ [RUN]
+14:50:25  23 of 31 PASS source_not_null_forecast_predictions_run_id ...................... [PASS in 0.42s]
+14:50:25  25 of 31 START test source_not_null_forecast_predictions_target_start .......... [RUN]
+14:50:26  24 of 31 PASS source_not_null_forecast_predictions_target_end .................. [PASS in 0.35s]
+14:50:26  26 of 31 START test source_not_null_ops_forecast_status_customer_id ............ [RUN]
+14:50:26  25 of 31 PASS source_not_null_forecast_predictions_target_start ................ [PASS in 0.10s]
+14:50:26  27 of 31 START test source_not_null_ops_forecast_status_forecast_origin ........ [RUN]
+14:50:26  27 of 31 PASS source_not_null_ops_forecast_status_forecast_origin .............. [PASS in 0.08s]
+14:50:26  28 of 31 START test source_not_null_ops_forecast_status_run_id ................. [RUN]
+14:50:26  26 of 31 PASS source_not_null_ops_forecast_status_customer_id .................. [PASS in 0.15s]
+14:50:26  29 of 31 START test source_not_null_ops_forecast_status_status ................. [RUN]
+14:50:26  28 of 31 PASS source_not_null_ops_forecast_status_run_id ....................... [PASS in 0.09s]
+14:50:26  30 of 31 START test source_not_null_ops_forecast_status_target_end ............. [RUN]
+14:50:26  29 of 31 PASS source_not_null_ops_forecast_status_status ....................... [PASS in 0.13s]
+14:50:26  31 of 31 START test source_not_null_ops_forecast_status_target_start ........... [RUN]
+14:50:26  30 of 31 PASS source_not_null_ops_forecast_status_target_end ................... [PASS in 0.09s]
+14:50:26  31 of 31 PASS source_not_null_ops_forecast_status_target_start ................. [PASS in 0.06s]
+14:50:26  
+14:50:26  Finished running 31 data tests in 0 hours 0 minutes and 8.01 seconds (8.01s).
+14:50:26  
+14:50:26  Completed successfully
+14:50:26  
+14:50:26  Done. PASS=31 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=31

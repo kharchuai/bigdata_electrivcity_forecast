@@ -1,0 +1,60 @@
+{
+  "verdict": "PASS",
+  "environment": "Windows Docker Desktop with Linux/amd64 containers and initially empty Compose volumes",
+  "tested_runtime_revision": "2b5dc23",
+  "setup": [
+    "Generated local .env and synthetic CSV",
+    "Built Spark, Hadoop, Airflow and dbt images",
+    "Initialized HDFS, Kafka, PostgreSQL and Iceberg"
+  ],
+  "data": {
+    "kind": "generated synthetic fixture, not London observations",
+    "rows": 1060,
+    "fixture_sha256": "7510809ecd53b716ea28dedda752cea91b6bb4abe1aea1ca6b4ea02b1619b3ba"
+  },
+  "demo": {
+    "run_id": "acceptance-demo-2013-12-31-step14-forecast",
+    "customers": 2,
+    "origin_times": 24,
+    "history_complete_hours": 480,
+    "predictions": 48,
+    "actuals": 48,
+    "matched": 48,
+    "generated": 48,
+    "mae_kw": 0.020257049207886058,
+    "rmse_kw": 0.02895614721659646,
+    "promoted": false
+  },
+  "tests": {
+    "non_opt_in_discovered": 152,
+    "passed": 119,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 33
+  },
+  "dbt": {
+    "live_build_passed": 33,
+    "live_test_passed": 31,
+    "live_matched_origins": 48,
+    "fixture_build_passed": 33,
+    "fixture_tests_passed": 31,
+    "fixture_rerun_identical": true
+  },
+  "airflow": {
+    "electricity_hourly_forecast": "paused",
+    "electricity_training": "paused"
+  },
+  "benchmark_smoke": {
+    "id": "step15-portable-acceptance",
+    "verdict": "PASS",
+    "cells": 2,
+    "records": 4,
+    "confirmed_source": "new demo state.json and local Iceberg snapshots",
+    "feature_customers": 2,
+    "feature_history_days": 10,
+    "producer_target_messages_per_second": 100,
+    "producer_acknowledged_total": 2000,
+    "protected_state_matches": true
+  },
+  "scope": "Portable smoke validation. The historical full benchmark and recovery evidence are summarized in accepted-results.json."
+}

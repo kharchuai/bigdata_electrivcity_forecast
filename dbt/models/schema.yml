@@ -1,0 +1,124 @@
+version: 2
+
+sources:
+  - name: forecast
+    schema: forecast
+    description: Step 11 predictions and completed hourly observations.
+    tables:
+      - name: predictions
+        description: One prediction per run, customer, origin, target and model version.
+        columns:
+          - {name: run_id, description: Forecast run identifier., data_tests: [not_null]}
+          - {name: customer_id, description: London household identifier., data_tests: [not_null]}
+          - {name: forecast_origin, description: Source-clock issue time., data_tests: [not_null]}
+          - {name: target_start, description: Start of the predicted hour., data_tests: [not_null]}
+          - {name: target_end, description: End of the predicted hour., data_tests: [not_null]}
+          - {name: model_version, description: Immutable model version., data_tests: [not_null]}
+          - {name: predicted_kw, description: Predicted average hourly kW., data_tests: [not_null]}
+          - {name: baseline_kw, description: Optional baseline average hourly kW.}
+          - {name: generated_at, description: Time the prediction was written.}
+          - {name: source_snapshots, description: JSON containing the feature input snapshots.}
+      - name: actual_hourly
+        description: One completed observation per run, customer and target hour.
+        columns:
+          - {name: run_id, description: Run used to reconcile the hour., data_tests: [not_null]}
+          - {name: customer_id, description: London household identifier., data_tests: [not_null]}
+          - {name: hour_start, description: Start of the observed hour., data_tests: [not_null]}
+          - {name: hour_end, description: End of the observed hour., data_tests: [not_null]}
+          - {name: actual_kw, description: Observed average hourly kW., data_tests: [not_null]}
+          - {name: sample_count, description: Two distinct half-hour samples., data_tests: [not_null]}
+          - {name: source_table, description: Silver hourly source table.}
+          - {name: source_snapshot_id, description: Exact Iceberg snapshot ID stored as bigint., data_tests: [not_null]}
+          - {name: updated_at, description: Time the actual row was written.}
+  - name: ops
+    schema: ops
+    description: Forecast opportunity status in the operational database.
+    tables:
+      - name: forecast_status
+        description: One status per run, customer and forecast origin.
+        columns:
+          - {name: run_id, description: Forecast run identifier., data_tests: [not_null]}
+          - {name: customer_id, description: London household identifier., data_tests: [not_null]}
+          - {name: forecast_origin, description: Source-clock issue time., data_tests: [not_null]}
+          - {name: target_start, description: Start of the expected target hour., data_tests: [not_null]}
+          - {name: target_end, description: End of the expected target hour., data_tests: [not_null]}
+          - name: status
+            description: Processing status for the origin.
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: [WAITING_FOR_DATA, MISSING_FEATURES, READY, GENERATED, LATE, FAILED]
+          - {name: reason, description: Optional reason for the status.}
+          - {name: missing_intervals, description: Missing source-clock intervals.}
+          - {name: updated_at, description: Time the status was last updated.}
+
+models:
+  - name: forecast_errors
+    description: >-
+      One row per prediction or one placeholder for an origin with status and no prediction.
+      Unmatched predictions and placeholders remain visible. Business timestamps use the source clock.
+    columns:
+      - {name: run_id, description: Forecast run identifier., data_tests: [not_null]}
+      - {name: customer_id, description: London household identifier., data_tests: [not_null]}
+      - {name: forecast_origin, description: Source-clock issue time., data_tests: [not_null]}
+      - {name: target_start, description: Start of the forecast target., data_tests: [not_null]}
+      - {name: target_end, description: End of the forecast target., data_tests: [not_null]}
+      - {name: model_version, description: Model version or NULL for a status-only row.}
+      - {name: predicted_kw, description: Prediction or NULL for a status-only row.}
+      - {name: baseline_kw, description: Optional baseline from the prediction source.}
+      - {name: generated_at, description: Time the prediction was written.}
+      - {name: prediction_source_snapshots, description: Source snapshots from the prediction.}
+      - {name: status, description: Operational status or NULL when no status row was recorded.}
+      - {name: status_reason, description: Optional reason from the status row.}
+      - {name: missing_intervals, description: Missing source-clock intervals from the status row.}
+      - {name: actual_kw, description: Observed kW or NULL without a complete target hour.}
+      - {name: actual_sample_count, description: Number of samples in the matched actual.}
+      - {name: actual_source_table, description: Silver table for the matched actual.}
+      - {name: actual_source_snapshot_id, description: Exact bigint snapshot ID for the matched actual.}
+      - {name: error_kw, description: Prediction minus actual on matched rows.}
+      - {name: absolute_error_kw, description: Absolute prediction error in kW.}
+      - {name: absolute_percentage_error_pct, description: Percentage error on matched rows with nonzero actual.}
+      - {name: baseline_error_kw, description: Baseline minus actual when both are available.}
+      - {name: baseline_absolute_error_kw, description: Absolute baseline error in kW.}
+      - {name: baseline_absolute_percentage_error_pct, description: Baseline percentage error with nonzero actual.}
+  - name: forecast_metrics_daily
+    description: >-
+      One row per run and source-clock origin date. Coverage counts distinct origin keys.
+      Error metrics pool available prediction–actual pairs across model versions in the run.
+    columns:
+      - {name: run_id, description: Forecast run identifier., data_tests: [not_null]}
+      - {name: forecast_date, description: Calendar date of forecast origin., data_tests: [not_null]}
+      - {name: observed_origins, description: Distinct origins with any status or prediction.}
+      - {name: expected_origins, description: Distinct origins with a status row.}
+      - {name: prediction_origins_without_status, description: Distinct origins with a prediction and no status row.}
+      - {name: prediction_origins, description: Expected origins with at least one prediction.}
+      - {name: actual_origins, description: Expected origins with a complete actual.}
+      - {name: matched_origins, description: Expected origins with a prediction and a complete actual.}
+      - {name: waiting_for_data_origins, description: Expected origins currently waiting for data.}
+      - {name: missing_features_origins, description: Expected origins with missing features.}
+      - {name: ready_origins, description: Expected origins with READY status.}
+      - {name: generated_origins, description: Expected origins with GENERATED status.}
+      - {name: late_origins, description: Expected origins with LATE status.}
+      - {name: failed_origins, description: Expected origins with FAILED status.}
+      - {name: prediction_coverage, description: Prediction origins divided by expected origins.}
+      - {name: actual_coverage, description: Actual origins divided by expected origins.}
+      - {name: matched_coverage, description: Matched origins divided by expected origins.}
+      - {name: model_versions, description: Distinct model versions with predictions that day.}
+      - {name: prediction_rows, description: Number of predictions across model versions.}
+      - {name: matched_prediction_rows, description: Number of predictions with a matched actual.}
+      - {name: mae_kw, description: Mean absolute error of matched predictions in kW.}
+      - {name: rmse_kw, description: Root mean squared error of matched predictions in kW.}
+      - {name: bias_kw, description: Mean signed prediction error in kW.}
+      - {name: mape_pct, description: Mean absolute percentage error on matched predictions with nonzero actual.}
+      - {name: mape_sample_count, description: Number of prediction pairs used for MAPE.}
+      - {name: mape_zero_actual_excluded, description: Matched prediction pairs excluded only from MAPE.}
+      - {name: baseline_prediction_rows, description: Number of predictions with an observed baseline.}
+      - {name: matched_baseline_rows, description: Number of baselines with a matched actual.}
+      - {name: baseline_coverage, description: Predictions with a baseline divided by all predictions.}
+      - {name: baseline_mae_kw, description: Mean absolute error of matched baselines in kW.}
+      - {name: baseline_rmse_kw, description: Root mean squared error of matched baselines in kW.}
+      - {name: baseline_bias_kw, description: Mean signed baseline error in kW.}
+      - {name: baseline_mape_pct, description: Mean absolute percentage error on matched baselines with nonzero actual.}
+      - {name: baseline_mape_sample_count, description: Number of baseline pairs used for MAPE.}
+      - {name: baseline_mape_zero_actual_excluded, description: Matched baseline pairs excluded only from MAPE.}

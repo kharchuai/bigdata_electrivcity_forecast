@@ -1,4 +1,4 @@
-"""Real PostgreSQL checks, enabled by RUN_POSTGRES_TESTS=1 or RUN_STACK_TESTS=1."""
+"""Opt-in PostgreSQL checks. Migration tests create isolated databases."""
 
 from dataclasses import replace
 from datetime import datetime
@@ -6,11 +6,24 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from electricity_forecast.config import load_config
 from electricity_forecast.metrics import finish_run, record_forecast_status, start_run, track_job
-from electricity_forecast.storage import StorageError, init_postgres, postgres_connection
+from electricity_forecast.storage import (ACTUAL_SAMPLE_COUNT_CHECK, StorageError,
+    _actual_sample_count_constraint, init_postgres, inspect_london_postgres,
+    migrate_london_postgres, postgres_connection)
+
+
+def insert_actual(settings, run_id, sample_count):
+    with postgres_connection(settings) as connection:
+        connection.execute(
+            "INSERT INTO forecast.actual_hourly "
+            "(run_id,customer_id,hour_start,hour_end,actual_kw,sample_count,source_table,source_snapshot_id) "
+            "VALUES (%s,'MAC000002','2013-12-31 10:00','2013-12-31 11:00',25,%s,'hourly',1)",
+            (run_id, sample_count),
+        )
 
 
 @unittest.skipUnless(os.environ.get("RUN_POSTGRES_TESTS") == "1" or os.environ.get("RUN_STACK_TESTS") == "1",
@@ -32,10 +45,14 @@ class PostgresTests(unittest.TestCase):
                 connection.execute(f"DELETE FROM {table} WHERE run_id = %s", (self.run_id,))
 
     def test_init_preserves_rows(self):
+        insert_actual(self.settings, self.run_id, 2)
         init_postgres(self.settings)
         init_postgres(self.settings)
         with postgres_connection(self.settings) as connection:
             self.assertEqual(connection.execute("SELECT count(*) FROM ops.runs WHERE run_id=%s", (self.run_id,)).fetchone()[0], 1)
+            self.assertEqual(connection.execute(
+                "SELECT sample_count FROM forecast.actual_hourly WHERE run_id=%s", (self.run_id,),
+            ).fetchall(), [(2,)])
 
     def test_same_run_cannot_change_configuration(self):
         from copy import deepcopy
@@ -101,15 +118,14 @@ class PostgresTests(unittest.TestCase):
         with self.assertRaises(UniqueViolation):
             self.insert_prediction(25.0)
 
-    def test_actual_requires_four_samples(self):
+    def test_actual_requires_two_samples(self):
         from psycopg.errors import CheckViolation
-        with self.assertRaises(CheckViolation), postgres_connection(self.settings) as connection:
-            connection.execute(
-                "INSERT INTO forecast.actual_hourly "
-                "(run_id,customer_id,hour_start,hour_end,actual_kw,sample_count,source_table,source_snapshot_id) "
-                "VALUES (%s,'MT_001','2013-12-31 10:00','2013-12-31 11:00',25,3,'hourly',1)",
-                (self.run_id,),
-            )
+        for count in (-1, 0, 1, 3, 4, 25):
+            with self.subTest(count=count):
+                with self.assertRaises(CheckViolation) as failure:
+                    insert_actual(self.settings, self.run_id, count)
+                self.assertEqual(failure.exception.diag.constraint_name, ACTUAL_SAMPLE_COUNT_CHECK)
+        insert_actual(self.settings, self.run_id, 2)
 
     def test_failed_sql_rolls_back_the_whole_initialization(self):
         from psycopg.errors import DivisionByZero
@@ -125,6 +141,110 @@ class PostgresTests(unittest.TestCase):
         with postgres_connection(self.settings) as connection:
             self.assertIsNone(connection.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0])
         init_postgres(self.settings)
+
+
+@unittest.skipUnless(os.environ.get("RUN_POSTGRES_MIGRATION_TESTS") == "1",
+                     "requires opt-in PostgreSQL migration tests and a role with CREATEDB")
+class PostgresMigrationTests(unittest.TestCase):
+    def setUp(self):
+        from psycopg import sql
+
+        settings = load_config()
+        self.admin = dict(settings.postgres_kwargs(), dbname="postgres")
+        database = "electricity_migration_test_" + uuid4().hex
+        self.database = sql.Identifier(database)
+        env = dict(settings.env)
+        env[settings["postgres"]["database_env"]] = database
+        self.settings = replace(settings, env=env)
+        self.database_command(sql.SQL("CREATE DATABASE {} TEMPLATE template0"))
+        self.addCleanup(self.database_command, sql.SQL("DROP DATABASE {}"))
+
+    def database_command(self, command):
+        import psycopg
+
+        with psycopg.connect(**self.admin, autocommit=True) as connection:
+            connection.execute(command.format(self.database))
+
+    def replace_check(self, check_sql):
+        with postgres_connection(self.settings) as connection:
+            connection.execute(
+                f"ALTER TABLE forecast.actual_hourly DROP CONSTRAINT {ACTUAL_SAMPLE_COUNT_CHECK}, "
+                f"ADD CONSTRAINT {ACTUAL_SAMPLE_COUNT_CHECK} {check_sql}"
+            )
+
+    def initialize_legacy(self):
+        init_postgres(self.settings)
+        self.replace_check("CHECK (sample_count = 4)")
+
+    def test_fresh_initialization_creates_validated_london_check(self):
+        self.assertEqual(inspect_london_postgres(self.settings)["state"], "missing")
+        init_postgres(self.settings)
+        self.assertEqual(inspect_london_postgres(self.settings),
+                         {"state": "london", "sample_count": 2, "incompatible_rows": 0})
+
+    def test_legacy_init_requires_explicit_migration(self):
+        self.initialize_legacy()
+        with self.assertRaisesRegex(StorageError, "explicit migrate-london-postgres"):
+            init_postgres(self.settings)
+        self.assertEqual(inspect_london_postgres(self.settings)["sample_count"], 4)
+
+    def test_legacy_migration_and_repeat(self):
+        self.initialize_legacy()
+        self.assertEqual(inspect_london_postgres(self.settings),
+                         {"state": "legacy", "sample_count": 4, "incompatible_rows": 0})
+        self.assertEqual(migrate_london_postgres(self.settings), "migrated")
+        start_run(self.settings, "london", run_type="TEST")
+        insert_actual(self.settings, "london", 2)
+        self.assertEqual(migrate_london_postgres(self.settings), "already_migrated")
+        with postgres_connection(self.settings) as connection:
+            self.assertEqual(connection.execute("SELECT sample_count FROM forecast.actual_hourly").fetchall(), [(2,)])
+
+    def test_migration_preserves_incompatible_legacy_row(self):
+        self.initialize_legacy()
+        start_run(self.settings, "legacy", run_type="TEST")
+        insert_actual(self.settings, "legacy", 4)
+        before = {"state": "legacy", "sample_count": 4, "incompatible_rows": 1}
+        self.assertEqual(inspect_london_postgres(self.settings), before)
+        with self.assertRaisesRegex(StorageError, "1 incompatible row"):
+            migrate_london_postgres(self.settings)
+        self.assertEqual(inspect_london_postgres(self.settings), before)
+        with postgres_connection(self.settings) as connection:
+            self.assertEqual(connection.execute("SELECT sample_count FROM forecast.actual_hourly").fetchall(), [(4,)])
+
+    def test_migration_rejects_unknown_and_unvalidated_checks(self):
+        init_postgres(self.settings)
+        for definition in ("CHECK (sample_count >= 1)", "CHECK (sample_count = 4) NOT VALID"):
+            with self.subTest(definition=definition):
+                self.replace_check(definition)
+                with self.assertRaisesRegex(StorageError, "Unknown or ambiguous"):
+                    migrate_london_postgres(self.settings)
+
+    def test_migration_rejects_ambiguous_checks(self):
+        self.initialize_legacy()
+        with postgres_connection(self.settings) as connection:
+            connection.execute(
+                "ALTER TABLE forecast.actual_hourly ADD CONSTRAINT other_sample_check CHECK (sample_count > 0)"
+            )
+        with self.assertRaisesRegex(StorageError, "other_sample_check"):
+            migrate_london_postgres(self.settings)
+
+    def test_migration_verification_failure_rolls_back_ddl(self):
+        from psycopg.errors import CheckViolation
+
+        self.initialize_legacy()
+
+        def fail_after_alter(connection):
+            value = _actual_sample_count_constraint(connection)
+            return None if value == 2 else value
+
+        with patch("electricity_forecast.storage._actual_sample_count_constraint", side_effect=fail_after_alter):
+            with self.assertRaisesRegex(StorageError, "verification failed"):
+                migrate_london_postgres(self.settings)
+        self.assertEqual(inspect_london_postgres(self.settings)["sample_count"], 4)
+        start_run(self.settings, "legacy", run_type="TEST")
+        with self.assertRaises(CheckViolation):
+            insert_actual(self.settings, "legacy", 2)
+        insert_actual(self.settings, "legacy", 4)
 
 
 if __name__ == "__main__":

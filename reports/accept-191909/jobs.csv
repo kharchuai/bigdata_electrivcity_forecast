@@ -1,0 +1,9 @@
+run_id,job_key,status,attempt,started_at,completed_at
+accept-191909-demo-2013-12-31-step14-history,load_history,SUCCESS,1,2026-12-19 12:30:04.468348,2026-12-19 12:32:44.846228
+accept-191909-demo-2013-12-31-step14-history,process_history,SUCCESS,1,2026-12-19 12:35:20.758431,2026-12-19 12:44:32.774413
+accept-191909-demo-2013-12-31-step14-training,retrain_model,SUCCESS,1,2026-12-19 12:49:03.219327,2026-12-19 13:04:53.117218
+accept-191909-demo-2013-12-31-step14-replay,stream_replay,SUCCESS,1,2026-12-19 13:10:25.770198,2026-12-19 13:11:30.128183
+accept-191909-demo-2013-12-31-step14-replay,stream_ingest,SUCCESS,1,2026-12-19 13:16:52.554115,2026-12-19 13:39:44.227266
+accept-191909-demo-2013-12-31-step14-actual,stream_replay,SUCCESS,1,2026-12-19 13:45:57.119954,2026-12-19 13:46:14.204711
+accept-191909-demo-2013-12-31-step14-actual,stream_ingest,SUCCESS,1,2026-12-19 13:52:03.340399,2026-12-19 14:19:18.033051
+accept-191909-demo-2013-12-31-step14-forecast,forecast_generate,SUCCESS,1,2026-12-19 14:36:08.461975,2026-12-19 14:47:16.572054

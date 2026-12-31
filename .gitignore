@@ -1,4 +1,4 @@
-# Secrets and local configuration
+# Secrets and local configuration 
 .env
 .env.*
 !.env.example
@@ -9,7 +9,7 @@ dbt/profiles.yml
 # Python
 __pycache__/
 *.py[cod]
-.venv/
+.venv*/
 venv/
 .pytest_cache/
 .mypy_cache/
@@ -17,6 +17,7 @@ venv/
 .coverage
 htmlcov/
 .ipynb_checkpoints/
+notebooks/local_ablation_artifacts/
 
 # Generated files and local data
 data/**
@@ -35,3 +36,10 @@ dbt/logs/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# .codegraph
+/.codegraph
+
+# superpower
+docs/superpowers/plans
+.superpowers/

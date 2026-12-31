@@ -1,0 +1,119 @@
+app:
+  environment: local
+  log_level: INFO
+source:
+  dataset: low_carbon_london
+  path: data/demo
+  file_glob: LCL-June2015v2_*.csv
+  delimiter: ','
+  decimal_separator: .
+  input_unit: kWh
+  sample_minutes: 30
+  customer_count: 2
+  customer_ids:
+  - MAC900001
+  - MAC900002
+demo:
+  date: '2013-12-31'
+  end_date: '2014-01-01'
+  history_days: 10
+  extra_actual_hours: 1
+  replay_sleep_seconds: 5
+  failure_policy: stop
+  artifacts_dir: artifacts/portable-demo
+forecast:
+  first_origin: 00:00
+  origin_count: 24
+  origin_step_minutes: 60
+  target_delay_minutes: 60
+  target_duration_minutes: 60
+features:
+  rolling_hours: 24
+  previous_day_lag_days: 1
+  previous_week_lag_days: 7
+  missing_policy: block_prediction
+training:
+  warmup_days: 7
+  train_days: 1
+  validation_days: 1
+  test_days: 1
+  algorithm: spark_xgboost
+  params:
+    max_depth: 3
+    min_child_weight: 10.0
+    reg_lambda: 10.0
+  publication_rule: report_only
+model:
+  version: null
+kafka:
+  bootstrap_servers_env: KAFKA_BOOTSTRAP_SERVERS
+  topic: electricity_readings
+  partitions: 3
+  replication_factor: 1
+  key_field: customer_id
+streaming:
+  query_name: ingest
+  trigger_seconds: 5
+  starting_offsets: earliest
+  max_offsets_per_trigger: 5000
+  fail_on_data_loss: true
+  phase: replay
+hdfs:
+  root_uri: hdfs://namenode:8020/electricity
+iceberg:
+  catalog: lakehouse
+  database_env: ICEBERG_DATABASE
+  user_env: ICEBERG_USER
+  password_env: ICEBERG_PASSWORD
+  tables:
+    bronze: bronze.raw_events
+    readings: silver.readings_30min
+    hourly: silver.consumption_hourly
+    features: gold.forecast_features
+    quarantine: ops.quarantine_events
+postgres:
+  host_env: PGHOST
+  port_env: PGPORT
+  database_env: PGDATABASE
+  user_env: PGUSER
+  password_env: PGPASSWORD
+  forecast_schema: forecast
+  ops_schema: ops
+spark:
+  master_env: SPARK_MASTER_URL
+  shuffle_partitions: 8
+  driver_memory: 1g
+airflow:
+  base_url_env: AIRFLOW_BASE_URL
+  token_env: AIRFLOW_API_TOKEN
+  training_dag_id: electricity_training
+  forecast_dag_id: electricity_hourly_forecast
+dbt:
+  project_dir: dbt
+  profiles_dir: dbt
+  target: local
+wait:
+  readiness_timeout_seconds: 180
+  bronze_commit_timeout_seconds: 120
+  dag_timeout_seconds: 900
+  poll_seconds: 2
+benchmark:
+  workload: feature_job
+  repeats: 3
+  customer_counts:
+  - 50
+  - 100
+  - 370
+  history_days:
+  - 30
+  - 60
+  producer_rates_messages_per_second:
+  - 100
+  - 500
+  - 1000
+  warmup_runs: 1
+  cache_policy: no_application_cache
+  recovery_pause_seconds: 30
+  catchup_backlog_threshold: 0
+  catchup_stable_seconds: 10
+  output_dir: reports/benchmark

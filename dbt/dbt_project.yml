@@ -1,0 +1,10 @@
+name: electricity_reporting
+version: '1.0.0'
+config-version: 2
+profile: electricity_reporting
+require-dbt-version: ['>=1.11.17', '<1.12.0']
+model-paths: ['models']
+test-paths: ['tests']
+models:
+  electricity_reporting:
+    +materialized: report_view
