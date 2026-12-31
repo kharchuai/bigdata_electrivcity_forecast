@@ -19,6 +19,7 @@ from run_demo_history import HistoryPhase
 from run_demo_stream import StreamPhase
 from run_demo_forecast import ForecastPhase
 from run_demo_recovery import RecoveryPhase
+from demo_data import DataReuse
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVICES = ("postgres", "namenode", "datanode", "kafka")
@@ -93,7 +94,7 @@ def record_sample(phase, inputs, outputs):
     emit("sample_pass", phase=phase, file=str(path), **outputs)
 
 
-class Demo(HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase):
+class Demo(DataReuse, HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase):
     def __init__(self, arguments):
         path = Path(arguments.config).resolve()
         raw = path.read_bytes()
@@ -111,6 +112,10 @@ class Demo(HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase):
         self.source = (ROOT / self.data["source"]["path"]).resolve()
         self.speed = arguments.speed
         self.keep_services = arguments.keep_services
+        self.data_mode = arguments.data_mode
+        self.reuse_data_from = Path(arguments.reuse_data_from).resolve() if arguments.reuse_data_from else None
+        self.reused_data = None
+        self.services = SERVICES
         require(math.isfinite(self.speed) and self.speed >= 0, "Speed must be finite and non-negative")
         self.wait = self.data["wait"]
         self.customers = self.data["source"]["customer_count"]
@@ -138,6 +143,7 @@ class Demo(HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase):
             if self.state_file.exists():
                 self.state = json.loads(self.state_file.read_text(encoding="utf-8"))
             require(self.state["binding"] == self.binding, "This run prefix already has a different demo configuration")
+            self.select_data(phase)
             self.run_phase(phase)
 
     def save(self, key, result):
@@ -153,11 +159,11 @@ class Demo(HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase):
                              "select count(*) from dag where is_paused and dag_id in "
                              "('electricity_training','electricity_hourly_forecast')").stdout.strip()
             require(paused == "2", "Both London Airflow DAGs must be paused before a demo")
-        state = compose("ps", "-a", "--format", "json", *SERVICES).stdout.strip()
+        state = compose("ps", "-a", "--format", "json", *self.services).stdout.strip()
         rows = json.loads(state) if state.startswith("[") else [json.loads(line) for line in state.splitlines()]
         if any(not any(row["Service"] == service and row.get("Health") == "healthy" for row in rows)
-               for service in SERVICES):
-            compose("up", "-d", "--wait", "--wait-timeout", str(self.wait["readiness_timeout_seconds"]), *SERVICES)
+               for service in self.services):
+            compose("up", "-d", "--wait", "--wait-timeout", str(self.wait["readiness_timeout_seconds"]), *self.services)
         expected = read_query("select count(*) from information_schema.tables where (table_schema,table_name) in "
                               "(('ops','runs'),('ops','job_runs'),('ops','forecast_status'),"
                               "('forecast','predictions'),('forecast','actual_hourly'));")
@@ -166,6 +172,9 @@ class Demo(HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase):
                              'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$ICEBERG_USER" -d "$ICEBERG_DATABASE" '
                              "-c 'select table_namespace || chr(46) || table_name from public.iceberg_tables'").stdout.splitlines()
         require(set(self.data["iceberg"]["tables"].values()) <= set(registered), "Demo Iceberg tables are missing")
+        if self.reused_data:
+            self.validate_reused_data()
+            return
         kafka = self.data["kafka"]
         tool = ("exec", "-T", "kafka", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092")
         compose(*tool, "--create", "--if-not-exists", "--topic", self.topic, "--partitions", str(kafka["partitions"]),
@@ -187,9 +196,9 @@ class Demo(HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase):
 
     def command(self, label, command, run_id, config, *options):
         mount = f"{self.work}:/step14:ro"
-        source = f"{self.source}:/step14-source:ro"
+        source_mount = [] if self.reused_data else ["-v", f"{self.source}:/step14-source:ro"]
         return ["docker", "compose", "run", "--rm", "--no-deps", "-T", "--name", f"{self.run}-{label}",
-                "-v", mount, "-v", source, "-e", f"KAFKA_TOPIC={self.topic}", "runner", "python3", "-m",
+                "-v", mount, *source_mount, "-e", f"KAFKA_TOPIC={self.topic}", "runner", "python3", "-m",
                 "electricity_forecast.cli", command, "--config", f"/step14/{config}", "--run-id", run_id, *options]
 
     def job(self, label, command, run_id, config, *options):
@@ -256,8 +265,8 @@ class Demo(HistoryPhase, StreamPhase, ForecastPhase, RecoveryPhase):
             raise
         finally:
             if phase in ("full", "forecast", "recovery") and not self.keep_services:
-                compose("stop", *SERVICES)
-                status = compose("ps", "-a", *SERVICES).stdout
+                compose("stop", *self.services)
+                status = compose("ps", "-a", *self.services).stdout
                 (self.results / "compose-ps-after-stop.txt").write_text(status, encoding="utf-8")
 
 
@@ -273,9 +282,14 @@ def main(argv=None, *, phase=None):
     parser.add_argument("--phase", choices=choices, default=phase or "full")
     parser.add_argument("--speed", type=float, default=1)
     parser.add_argument("--keep-services", action="store_true", help="Leave the existing Compose services running")
+    parser.add_argument("--data-mode", choices=("auto", "reuse", "reload"), default="auto",
+                        help="Reuse compatible HDFS/Iceberg data by default; reload explicitly ingests CSV again")
+    parser.add_argument("--reuse-data-from", help="Pin lakehouse inputs from an existing state.json; retrain a new model")
     options = parser.parse_args(argv)
     if not options.sample and not options.config:
         parser.error("--config is required unless using --sample")
+    if options.reuse_data_from and options.data_mode == "reload":
+        parser.error("--reuse-data-from cannot be combined with --data-mode reload")
     try:
         if options.sample:
             sys.path.insert(0, str(ROOT / "src"))
