@@ -11,7 +11,8 @@ from electricity_forecast.cli import main
 from electricity_forecast.config import load_config
 from electricity_forecast.contracts import target_window
 from electricity_forecast.forecast import (
-    HALF_HOUR, HOUR, _evaluate, _power, _snapshot_id, _validate_model_manifest, _write_results, forecast_origins,
+    HALF_HOUR, HOUR, _evaluate, _power, _prediction_values, _snapshot_id, _validate_model_manifest,
+    _write_results, forecast_origins, generate_forecast,
 )
 from electricity_forecast.metrics import start_run
 from electricity_forecast.replay import HistoryWindow
@@ -61,6 +62,58 @@ class ForecastTests(unittest.TestCase):
         for value in (None, -0.1, float("nan"), float("inf")):
             with self.subTest(value=value), self.assertRaisesRegex(StorageError, "Invalid prediction"):
                 _power(value, "prediction", ("MAC000001", self.origins[0]))
+
+    def test_negative_model_output_is_bounded_and_audited(self):
+        raw = -0.13446734845638275
+        rows = [SimpleNamespace(customer_id="MAC000145", forecast_origin=origin, prediction=value)
+                for origin, value in zip(self.origins, (raw, 0.0, 0.75))]
+        diagnostics = {}
+        predictions = _prediction_values(rows, diagnostics)
+        self.assertEqual(list(predictions.values()), [0.0, 0.0, 0.75])
+        self.assertEqual(diagnostics["prediction_postprocessing"], "clip_zero_v1")
+        self.assertEqual(diagnostics["clipped_negative_predictions"], 1)
+        self.assertEqual(diagnostics["minimum_raw_prediction_kw"], raw)
+        self.assertEqual(diagnostics["clipped_prediction_examples"], [{
+            "customer_id": "MAC000145", "forecast_origin": self.origins[0].isoformat(),
+            "raw_prediction_kw": raw, "predicted_kw": 0.0,
+        }])
+        # Observations remain strict: negative actuals must never be repaired as model output.
+        with self.assertRaisesRegex(StorageError, "Invalid actual"):
+            _power(raw, "actual", ())
+
+    def test_prediction_postprocessing_rejects_nonfinite_and_duplicate_outputs(self):
+        row = SimpleNamespace(customer_id="MAC000145", forecast_origin=self.origins[0], prediction=0.5)
+        for invalid in (None, float("nan"), float("inf"), -float("inf")):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(StorageError, "Invalid prediction"):
+                _prediction_values([SimpleNamespace(**{**vars(row), "prediction": invalid})])
+        with self.assertRaisesRegex(StorageError, "duplicate predictions"):
+            _prediction_values([row, row])
+
+    def test_prediction_audit_caps_examples_without_losing_total(self):
+        rows = [SimpleNamespace(customer_id=f"MAC{index:06d}", forecast_origin=self.origins[0],
+                                prediction=-float(index)) for index in range(1, 26)]
+        diagnostics = {}
+        predictions = _prediction_values(rows, diagnostics)
+        self.assertEqual(set(predictions.values()), {0.0})
+        self.assertEqual(diagnostics["clipped_negative_predictions"], 25)
+        self.assertEqual(diagnostics["minimum_raw_prediction_kw"], -25.0)
+        self.assertEqual(len(diagnostics["clipped_prediction_examples"]), 20)
+
+    def test_full_forecast_pins_actual_snapshot_from_reused_dataset_config(self):
+        replay_snapshot, actual_snapshot = 7384831663247957126, 2010699141846619351
+        self.settings.data["forecast"].update(replay_run_id="pinned-replay", actual_run_id="pinned-actual",
+                                               replay_hourly_snapshot_id=str(replay_snapshot),
+                                               actual_hourly_snapshot_id=str(actual_snapshot))
+        with (patch("electricity_forecast.forecast.stream_plan", return_value=self.plan),
+              patch("electricity_forecast.forecast._ingest_source", side_effect=[
+                  {"hourly_snapshot_id": str(replay_snapshot)}, {"hourly_snapshot_id": str(actual_snapshot)}]) as ingest,
+              patch("electricity_forecast.forecast.hdfs_json", return_value={}),
+              patch("electricity_forecast.forecast._validate_model_manifest"),
+              patch("electricity_forecast.forecast.read_iceberg") as read):
+            result = generate_forecast(Mock(), self.settings, self.run_id, check_only=True)
+        self.assertEqual(ingest.call_args_list[1].args[-1], actual_snapshot)
+        self.assertEqual(result["source_snapshots"]["hourly_actual_snapshot_id"], str(actual_snapshot))
+        self.assertEqual(read.call_count, 3)
 
     def test_cli_dispatches_and_stops_read_only_spark(self):
         spark = Mock()
