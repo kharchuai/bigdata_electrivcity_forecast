@@ -2,4 +2,6 @@ FROM apache/superset:6.0.0
 
 USER root
 RUN uv pip install --python /app/.venv/bin/python --no-cache psycopg2-binary==2.9.6
+COPY infra/patch_superset_tooltip.py /app/patch_superset_tooltip.py
+RUN python /app/patch_superset_tooltip.py
 USER superset
