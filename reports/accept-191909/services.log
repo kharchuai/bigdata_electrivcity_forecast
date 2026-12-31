@@ -1,4 +1,0 @@
-datanode healthy
-kafka healthy
-namenode healthy
-postgres healthy
