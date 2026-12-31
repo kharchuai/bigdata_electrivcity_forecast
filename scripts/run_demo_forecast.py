@@ -46,15 +46,17 @@ class ForecastPhase:
 
     def forecast_config(self, label, actual_run):
         data = deepcopy(self.state["prepared"])
-        data["forecast"].update(replay_run_id=self.run + "-replay", actual_run_id=actual_run,
+        data["forecast"].update(replay_run_id=self.state["replay-ingest"]["run_id"], actual_run_id=actual_run,
                                 replay_hourly_snapshot_id=str(self.state["replay-ingest"]["hourly_snapshot_id"]))
+        if self.reused_data:
+            data["forecast"]["actual_hourly_snapshot_id"] = str(self.state["actual-ingest"]["hourly_snapshot_id"])
         return self.config(label, data)
 
     def forecast(self):
         from run_demo import emit, read_query, require
 
         self.wait_published_coverage()
-        config = self.forecast_config("forecast", self.run + "-actual")
+        config = self.forecast_config("forecast", self.state["actual-ingest"]["run_id"])
         result = self.remembered("forecast", "forecast-generate", self.run + "-forecast", config)
         expected = self.customers * 24 * (self.end - self.start).days
         require(result["predictions"] == result["matched"] == expected and result["status_counts"] == {"GENERATED": expected},

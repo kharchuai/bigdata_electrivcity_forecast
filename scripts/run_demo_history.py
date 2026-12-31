@@ -27,16 +27,22 @@ class HistoryPhase:
     def history(self):
         from run_demo import require
 
-        require(self.source.is_dir(), "Source CSV directory does not exist")
+        if not self.reused_data:
+            require(self.source.is_dir(), "Source CSV directory does not exist")
         settings = deepcopy(self.data)
         pin = settings["model"]["version"]
-        history_run = self.run + "-history"
+        history_run = self.reused_data["history-load"]["run_id"] if self.reused_data else self.run + "-history"
         if not pin:
             settings["model"]["artifact_namespace"] = self.run
         config = self.config("history", settings)
-        loaded = self.remembered("history-load", "load-history", history_run, config)
-        processed = self.remembered("history-process", "process-history", history_run, config,
-                                    "--bronze-snapshot-id", str(loaded["bronze_snapshot_id"]))
+        if self.reused_data:
+            loaded, processed = (self.reused_data[key] for key in ("history-load", "history-process"))
+            self.save("history-load", loaded)
+            self.save("history-process", processed)
+        else:
+            loaded = self.remembered("history-load", "load-history", history_run, config)
+            processed = self.remembered("history-process", "process-history", history_run, config,
+                                        "--bronze-snapshot-id", str(loaded["bronze_snapshot_id"]))
         require(processed["waiting_hours"] == 0 and processed["complete_hours"] > 0,
                 "Demo history is incomplete")
         if pin:

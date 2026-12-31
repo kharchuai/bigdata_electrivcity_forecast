@@ -222,15 +222,28 @@ def demo_baseline(path):
                 or training["promoted"] is not False or training["model_version"] != forecast["model_version"]):
             raise ValueError("Expected a completed two-household demo and its unpromoted model")
         pins = {}
+        reference = None
+        if state.get("data_selection", {}).get("mode") == "reuse":
+            from demo_data import dataset_reference
+
+            reference = dataset_reference(state["data_selection"]["data"], state["prepared"])
         for label in PINNED:
             serialized = str(forecast["source_snapshots"][f"hourly_{label}_snapshot_id"])
             if not serialized.isdecimal() or not 0 < int(serialized) < 2**63:
                 raise ValueError(f"Invalid exact int64 snapshot for {label}")
-            if forecast[f"{label}_run_id"] != f"{run}-{label}":
+            step = "history-process" if label == "history" else f"{label}-ingest"
+            source_run = reference[step]["run_id"] if reference else f"{run}-{label}"
+            if reference and serialized != str(reference[step]["hourly_snapshot_id"]):
+                raise ValueError(f"The {label} snapshot does not match the selected dataset")
+            if forecast[f"{label}_run_id"] != source_run:
                 raise ValueError(f"The {label} run does not belong to this demo")
-            pins[label] = (f"{run}-{label}", int(serialized))
+            pins[label] = (source_run, int(serialized))
+        topics = list(forecast.get("kafka_offsets", {}))
+        if reference and len(topics) != 1:
+            raise ValueError("A reused dataset must identify its source Kafka topic")
         return {"run": run, "pins": pins, "forecast": forecast["run_id"],
-                "model_version": training["model_version"], "model_uri": training["model_uri"]}
+                "model_version": training["model_version"], "model_uri": training["model_uri"],
+                "topic": topics[0] if len(topics) == 1 else run.replace("-", "_")}
     except (KeyError, TypeError) as exc:
         raise ValueError("--demo-state must point to a completed demo state.json") from exc
 

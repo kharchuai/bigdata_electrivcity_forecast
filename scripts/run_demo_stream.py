@@ -40,6 +40,11 @@ class StreamPhase:
     def stream(self):
         from run_demo import require_coverage
 
+        if self.reused_data:
+            for phase in ("replay", "actual"):
+                self.save(f"{phase}-ingest", self.reused_data[f"{phase}-ingest"])
+            self.wait_published_coverage()
+            return
         for phase in ("replay", "actual"):
             run_id = self.run + "-" + phase
             config = self.stream_config(phase)
@@ -51,15 +56,22 @@ class StreamPhase:
 
     def wait_published_coverage(self):
         from run_demo import read_query, require_coverage, wait_for
+        from demo_data import snapshot_id
 
         sql = """
         select coalesce((select metrics::text from ops.job_runs where run_id=:'run_id'
             and job_key='stream_ingest' and status='SUCCESS' and metrics->>'hourly_snapshot_id' is not null
+            and metrics->>'hourly_snapshot_id'='{snapshot}'
             order by attempt desc limit 1),'null');
         """
 
         def ready():
-            results = [json.loads(read_query(sql, self.run + "-" + phase)) for phase in ("replay", "actual")]
+            results = []
+            for phase in ("replay", "actual"):
+                source = self.state[f"{phase}-ingest"]
+                pinned = snapshot_id(source["hourly_snapshot_id"])
+                query = sql.format(snapshot=pinned)
+                results.append(json.loads(read_query(query, source["run_id"])))
             if any(result is None for result in results):
                 return False
             if any(str(result["hourly_snapshot_id"]) != str(self.state[f"{phase}-ingest"]["hourly_snapshot_id"])

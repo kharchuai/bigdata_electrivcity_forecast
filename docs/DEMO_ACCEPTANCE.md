@@ -72,11 +72,11 @@ Nguồn [hồ sơ London, bước 08–16](../evidence/accepted-results.json) v�
 
 ## Tái chạy pipeline Docker và thu log
 
-Hoàn thành [các bước cài đặt và khởi tạo](../README.md#chạy-lần-đầu-trên-máy-cá-nhân), kích hoạt môi trường Python của dự án và dùng cùng một prefix trong bốn lệnh. Chọn prefix mới cho lượt mới.
+Hoàn thành [các bước cài đặt và khởi tạo](../README.md#chạy-lần-đầu-trên-máy-cá-nhân), kích hoạt môi trường Python của dự án và dùng cùng một prefix trong bốn lệnh. Chọn prefix mới cho lượt mới. Quy trình có recovery bên dưới dùng `--data-mode reload` để tạo dữ liệu thử riêng; lượt chỉ chạy lại mô hình trên HDFS có thể dùng [reuse](DATA_REUSE.md).
 
 ```powershell
 $prefix = "team-" + (Get-Date -Format yyyyMMddHHmmss)
-$opts = @("--config","configs/demo-portable.yaml","--run-prefix",$prefix,"--speed","0","--keep-services")
+$opts = @("--config","configs/demo-portable.yaml","--run-prefix",$prefix,"--speed","0","--keep-services","--data-mode","reload")
 foreach ($phase in "history","stream","forecast","recovery") {
     python "scripts/run_demo_$phase.py" @opts
     if ($LASTEXITCODE -ne 0) { throw "Demo failed at $phase" }

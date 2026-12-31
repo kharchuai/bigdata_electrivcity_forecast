@@ -1,5 +1,7 @@
 # Step 11 — Dự báo theo giờ và đối chiếu actual
 
+Vận hành hiện tại: dữ liệu Bronze/Silver trên HDFS có thể được dùng chung cho nhiều lượt mô hình mới. `run_demo.py` mặc định chọn dữ liệu tương thích nếu có; `--data-mode reuse` bắt buộc dùng dữ liệu đã lưu. CSV/Kafka chỉ được nhập khi chọn `--data-mode reload` hoặc chế độ `auto` chưa tìm được bộ phù hợp. Feature, train và predict vẫn chạy mới. Các lệnh ingest và số liệu nghiệm thu trong tài liệu này mô tả bước tạo dữ liệu; xem [DATA_REUSE.md](DATA_REUSE.md) cho quy trình dùng lại.
+
 ## Nguồn dữ liệu
 
 Run Step 11 lưu cấu hình riêng trong PostgreSQL. Lịch sử lấy từ run huấn luyện và snapshot giờ `6644567837513832446`. Replay lấy từ run Step 10 và snapshot giờ `7384831663247957126`. Các thông số này đặt trong override. `stream_plan()` xác minh cohort và hash theo manifest lịch sử. Step 11 xác minh quan hệ của từng snapshot với job nguồn trước khi sử dụng. Cấu hình hiện tại dùng 367 ngày lịch sử và replay một ngày. Mốc `demo.end_date` trong mã hiện hành xác định ngày kết thúc replay.
@@ -12,7 +14,9 @@ Hai nguồn lịch sử và replay được lọc theo đúng run, cohort và bi
 
 ## Mô hình, chất lượng và kết quả
 
-Đọc PipelineModel đã định phiên bản và kiểm tra manifest theo snapshot lịch sử, cutoff, cohort và thuật toán. Chính sách vẫn là `report_only`. Mỗi hộ có 24 origin, từ 00:00 đến 23:00 theo đồng hồ nguồn. Target của origin (t) là `[t+1h, t+2h)`. Dự báo âm hoặc không hữu hạn làm job thất bại trước khi ghi. `baseline_kw` để trống theo hợp đồng hiện có.
+Đọc PipelineModel đã định phiên bản và kiểm tra manifest theo snapshot lịch sử, cutoff, cohort và thuật toán. Chính sách vẫn là `report_only`. Mỗi hộ có 24 origin, từ 00:00 đến 23:00 theo đồng hồ nguồn. Target của origin (t) là `[t+1h, t+2h)`. Đầu ra model hữu hạn được hậu xử lý bằng `max(0, prediction)` trước khi ghi công suất tiêu thụ. Giá trị thiếu, NaN hoặc vô cực vẫn làm job thất bại; actual âm cũng bị từ chối. `baseline_kw` để trống theo hợp đồng hiện có.
+
+Chính sách hậu xử lý được ghi trong metrics của `forecast_generate` với `prediction_postprocessing: clip_zero_v1`. `clipped_negative_predictions` đếm toàn bộ dự báo âm, `minimum_raw_prediction_kw` giữ giá trị nhỏ nhất trước xử lý, `clipped_prediction_examples` giữ tối đa 20 ví dụ có hộ, origin, giá trị gốc và giá trị lưu. MAE/RMSE forecast tính trên giá trị đã hậu xử lý; các metric test của lần train cũ vẫn phản ánh đầu ra model gốc. Model HDFS và dữ liệu actual không bị sửa khi áp dụng bước hậu xử lý.
 
 Giờ actual lấy từ Silver giờ hoàn chỉnh có đúng hai mẫu. Với target nằm trong ngày, dùng snapshot replay. Với target cuối từ 00:00 đến 01:00 ngày hôm sau, dùng snapshot từ run actual riêng. Nếu run actual chưa hoàn tất, ghi trạng thái `WAITING_FOR_DATA` cùng mốc thiếu. Nếu thiếu đặc trưng, ghi `MISSING_FEATURES` theo kết quả Spark. Dự báo có actual đối chiếu ghi `GENERATED`.
 
@@ -22,7 +26,7 @@ Predictions, actual và trạng thái ghi trong cùng transaction PostgreSQL. Kh
 
 ## Cách chạy
 
-Từ override replay Step 10, chỉ định `forecast.replay_run_id`, `forecast.replay_hourly_snapshot_id`, `forecast.actual_run_id` và `model.version`. Với override riêng cho producer/consumer actual, chọn `streaming.phase: actual`. Chạy `stream-replay --phase actual` và `stream-ingest` dưới run actual mới, sau đó chạy `forecast-generate` dưới run Step 11 mới. Truyền cùng `--config` khi chạy lại Step 11. Giữ các run đã công bố và model HDFS để tái lập.
+Từ override replay Step 10, chỉ định `forecast.replay_run_id`, `forecast.replay_hourly_snapshot_id`, `forecast.actual_run_id` và `model.version`. Nhánh reuse còn ghim `forecast.actual_hourly_snapshot_id` trong YAML cho cả cửa sổ forecast, để không tự chuyển sang snapshot actual mới hơn. Với override riêng cho producer/consumer actual, chọn `streaming.phase: actual`. Chạy `stream-replay --phase actual` và `stream-ingest` dưới run actual mới, sau đó chạy `forecast-generate` dưới run Step 11 mới. Truyền cùng `--config` khi chạy lại Step 11. Giữ các run đã công bố và model HDFS để tái lập.
 
 ```powershell
 $overrides = './artifacts/step11-20261213:/step11:ro'

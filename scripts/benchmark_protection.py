@@ -186,7 +186,7 @@ def capture(spark, settings, hdfs, kafka, plan, demo=None):
     model_version = demo["model_version"] if demo else MODEL14
     if not demo or hdfs.exists(f"{step13_root}/models"):
         protected_paths.append(f"{step13_root}/models")
-    checkpoints = (f"{demo_run}-replay", f"{demo_run}-actual") if demo else CHECKPOINTS
+    checkpoints = tuple(demo["pins"][phase][0] for phase in ("replay", "actual")) if demo else CHECKPOINTS
     checkpoint_paths = [f"{root}/checkpoints/{identifier}/ingest" for identifier in checkpoints]
     protected_paths += checkpoint_paths
     step14_model = f"{root}/step14/{demo_run}/models/low_carbon_london/{model_version}"
@@ -197,7 +197,7 @@ def capture(spark, settings, hdfs, kafka, plan, demo=None):
     if any(not hdfs_state[uri]["files"] for uri in checkpoint_paths + [step14_model]):
         raise ValueError("A protected checkpoint or model directory is empty")
     topics = kafka.offsets(kafka.topics(), exclude={trial.topic for trial in plan if trial.topic})
-    demo_topic = demo_run.replace("-", "_") if demo else BASELINE_TOPIC
+    demo_topic = demo["topic"] if demo else BASELINE_TOPIC
     if demo_topic not in topics or settings["kafka"]["topic"] not in topics:
         raise ValueError("Required baseline Kafka topics are missing")
     manifests = {"step14": step14_model, **{step: f"{root}/models/low_carbon_london/{data['model_versions'][0]}"

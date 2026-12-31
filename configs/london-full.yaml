@@ -1,0 +1,169 @@
+# Real London data: scan all 168 CSV files; train and forecast a fixed cohort of 50 households.
+# Cohort verified against the existing history/replay coverage report.
+# Replay ends 2014-02-27; the extra actual hour is inside verified source coverage.
+app:
+  environment: local
+  log_level: INFO
+source:
+  dataset: low_carbon_london
+  path: data/london/Small LCL Data
+  file_glob: LCL-June2015v2_*.csv
+  delimiter: ','
+  decimal_separator: .
+  input_unit: kWh
+  sample_minutes: 30
+  customer_count: 50
+  customer_ids:
+  - MAC000006
+  - MAC000010
+  - MAC000018
+  - MAC000019
+  - MAC000040
+  - MAC000048
+  - MAC000049
+  - MAC000057
+  - MAC000060
+  - MAC000099
+  - MAC000100
+  - MAC000102
+  - MAC000106
+  - MAC000111
+  - MAC000117
+  - MAC000123
+  - MAC000131
+  - MAC000140
+  - MAC000145
+  - MAC000147
+  - MAC000152
+  - MAC000162
+  - MAC000165
+  - MAC000168
+  - MAC000179
+  - MAC000180
+  - MAC000181
+  - MAC000187
+  - MAC000193
+  - MAC000228
+  - MAC000248
+  - MAC000255
+  - MAC000260
+  - MAC000267
+  - MAC000270
+  - MAC000277
+  - MAC000280
+  - MAC000281
+  - MAC000295
+  - MAC000301
+  - MAC000303
+  - MAC000306
+  - MAC000307
+  - MAC000314
+  - MAC000317
+  - MAC000322
+  - MAC000323
+  - MAC000349
+  - MAC000350
+  - MAC000355
+demo:
+  date: '2014-01-01'
+  end_date: '2014-02-27'
+  history_days: 367
+  extra_actual_hours: 1
+  replay_sleep_seconds: 5
+  failure_policy: stop
+  artifacts_dir: artifacts/london-full
+forecast:
+  first_origin: 00:00
+  origin_count: 24
+  origin_step_minutes: 60
+  target_delay_minutes: 60
+  target_duration_minutes: 60
+features:
+  rolling_hours: 24
+  previous_day_lag_days: 1
+  previous_week_lag_days: 7
+  missing_policy: block_prediction
+training:
+  warmup_days: 7
+  train_days: 240
+  validation_days: 60
+  test_days: 60
+  algorithm: spark_xgboost
+  params:
+    max_depth: 6
+    min_child_weight: 5.0
+    reg_lambda: 1.0
+  publication_rule: report_only
+model:
+  version: null
+kafka:
+  bootstrap_servers_env: KAFKA_BOOTSTRAP_SERVERS
+  topic: electricity_readings
+  partitions: 3
+  replication_factor: 1
+  key_field: customer_id
+streaming:
+  query_name: ingest
+  trigger_seconds: 5
+  starting_offsets: earliest
+  max_offsets_per_trigger: 5000
+  fail_on_data_loss: true
+hdfs:
+  root_uri: hdfs://namenode:8020/electricity
+iceberg:
+  catalog: lakehouse
+  database_env: ICEBERG_DATABASE
+  user_env: ICEBERG_USER
+  password_env: ICEBERG_PASSWORD
+  tables:
+    bronze: bronze.raw_events
+    readings: silver.readings_30min
+    hourly: silver.consumption_hourly
+    features: gold.forecast_features
+    quarantine: ops.quarantine_events
+postgres:
+  host_env: PGHOST
+  port_env: PGPORT
+  database_env: PGDATABASE
+  user_env: PGUSER
+  password_env: PGPASSWORD
+  forecast_schema: forecast
+  ops_schema: ops
+spark:
+  master_env: SPARK_MASTER_URL
+  shuffle_partitions: 128
+  driver_memory: 4g
+airflow:
+  base_url_env: AIRFLOW_BASE_URL
+  token_env: AIRFLOW_API_TOKEN
+  training_dag_id: electricity_training
+  forecast_dag_id: electricity_hourly_forecast
+dbt:
+  project_dir: dbt
+  profiles_dir: dbt
+  target: local
+wait:
+  readiness_timeout_seconds: 180
+  bronze_commit_timeout_seconds: 120
+  dag_timeout_seconds: 900
+  poll_seconds: 2
+benchmark:
+  workload: feature_job
+  repeats: 3
+  customer_counts:
+  - 50
+  - 100
+  - 370
+  history_days:
+  - 30
+  - 60
+  producer_rates_messages_per_second:
+  - 100
+  - 500
+  - 1000
+  warmup_runs: 1
+  cache_policy: no_application_cache
+  recovery_pause_seconds: 30
+  catchup_backlog_threshold: 0
+  catchup_stable_seconds: 10
+  output_dir: reports/benchmark

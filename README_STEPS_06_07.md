@@ -1,5 +1,7 @@
 # Bàn giao Step 06–07 — Nạp và xử lý dữ liệu điện London
 
+Vận hành hiện tại: dữ liệu Bronze/Silver trên HDFS có thể được dùng chung cho nhiều lượt mô hình mới. `run_demo.py` mặc định chọn dữ liệu tương thích nếu có; `--data-mode reuse` bắt buộc dùng dữ liệu đã lưu. CSV/Kafka chỉ được nhập khi chọn `--data-mode reload` hoặc chế độ `auto` chưa tìm được bộ phù hợp. Feature, train và predict vẫn chạy mới. Các lệnh ingest và số liệu nghiệm thu trong tài liệu này mô tả bước tạo dữ liệu; xem [DATA_REUSE.md](docs/DATA_REUSE.md) cho quy trình dùng lại.
+
 Branch bàn giao là `feature/steps-06-07`. Mã triển khai đã được đưa lên GitHub trong commit `b3ab4c0`. Pipeline batch đã chạy trên bộ Low Carbon London thực tế và tạo dữ liệu lịch sử theo giờ cho 50 hộ, phục vụ bước xây dựng đặc trưng.
 
 ## 1. Điểm xuất phát và các lỗi đã sửa
@@ -89,7 +91,7 @@ PostgreSQL ops.runs và ops.job_runs lưu run, lần thử, số dòng và snaps
 | Replay 1 ngày | `(2013-12-31 00:00, 2014-01-01 00:00]` | 48 |
 | Actual thêm 1 giờ | `(2014-01-01 00:00, 2014-01-01 01:00]` | 2 |
 
-Các mốc dùng cấu hình mặc định của [configs/local.yaml](configs/local.yaml).
+Các mốc trong bảng thuộc cửa sổ nghiệm thu Step 06–07 trước đây. Profile chạy London thật hiện tại là [configs/london-full.yaml](configs/london-full.yaml); cách dùng lại snapshot được mô tả trong [DATA_REUSE.md](docs/DATA_REUSE.md).
 
 ## 5. Kết quả chạy thật và đối soát
 

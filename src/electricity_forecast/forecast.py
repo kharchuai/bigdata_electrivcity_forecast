@@ -116,8 +116,36 @@ def _hourly_scope(frame: Any, plan: StreamPlan, source_run: str,
 
 def _power(value: Any, label: str, key: tuple) -> float:
     if value is None or not math.isfinite(value) or value < 0:
-        raise StorageError(f"Invalid {label} power at {key}")
+        raise StorageError(f"Invalid {label} power at {key}: {value!r}")
     return float(value)
+
+
+def _prediction_values(rows: list[Any], diagnostics: dict | None = None) -> dict[tuple, float]:
+    """Bound finite model outputs to consumption's domain and record the adjustment."""
+    if diagnostics is None:
+        diagnostics = {}
+    diagnostics.update(prediction_postprocessing="clip_zero_v1", clipped_negative_predictions=0,
+                       minimum_raw_prediction_kw=None, clipped_prediction_examples=[])
+    predicted = {}
+    for row in rows:
+        key = (row.customer_id, row.forecast_origin)
+        if key in predicted:
+            raise StorageError(f"The model returned duplicate predictions at {key}")
+        raw = row.prediction
+        if raw is None or not math.isfinite(raw):
+            raise StorageError(f"Invalid prediction power at {key}: {raw!r}")
+        raw = float(raw)
+        minimum = diagnostics["minimum_raw_prediction_kw"]
+        diagnostics["minimum_raw_prediction_kw"] = raw if minimum is None else min(minimum, raw)
+        predicted[key] = _power(max(0.0, raw), "prediction", key)
+        if raw < 0:
+            diagnostics["clipped_negative_predictions"] += 1
+            if len(diagnostics["clipped_prediction_examples"]) < 20:
+                diagnostics["clipped_prediction_examples"].append({
+                    "customer_id": row.customer_id, "forecast_origin": row.forecast_origin.isoformat(),
+                    "raw_prediction_kw": raw, "predicted_kw": predicted[key],
+                })
+    return predicted
 
 
 def _collect_actuals(frame: Any, snapshot: int, targets: set[datetime]) -> dict[tuple, tuple]:
@@ -145,7 +173,8 @@ def _collect_actuals(frame: Any, snapshot: int, targets: set[datetime]) -> dict[
 
 
 def _evaluate(spark: Any, settings: Settings, plan: StreamPlan, origins: list[datetime], model: Any,
-              history: Any, replay: Any, extra: Any | None, snapshots: dict[str, int]) -> tuple:
+              history: Any, replay: Any, extra: Any | None, snapshots: dict[str, int], *,
+              prediction_diagnostics: dict | None = None) -> tuple:
     from pyspark.sql import functions as F
 
     keys = [(customer, origin) for customer in plan.customers for origin in origins]
@@ -159,12 +188,10 @@ def _evaluate(spark: Any, settings: Settings, plan: StreamPlan, origins: list[da
                                           source_snapshots={"hourly": snapshots["hourly_history_snapshot_id"], **snapshots})
     absent = {(row.customer_id, row.forecast_origin): (row.reason, row.missing_intervals)
               for row in missing.collect()}
-    predicted = {}
-    for row in model.transform(ready).select("customer_id", "forecast_origin", "prediction").collect():
-        key = (row.customer_id, row.forecast_origin)
-        if key in predicted:
-            raise StorageError(f"The model returned duplicate predictions at {key}")
-        predicted[key] = _power(row.prediction, "prediction", key)
+    predicted = _prediction_values(
+        model.transform(ready).select("customer_id", "forecast_origin", "prediction").collect(),
+        prediction_diagnostics,
+    )
     if predicted.keys() & absent.keys() or predicted.keys() | absent.keys() != set(keys):
         raise StorageError("Model predictions and missing features do not account for all forecast origins")
 
@@ -271,8 +298,9 @@ def generate_forecast(spark: Any, settings: Settings, run_id: str, *, forecast_o
                  "hourly_replay_snapshot_id": _snapshot_id(config.get("replay_hourly_snapshot_id"))}
     replay_ingest = _ingest_source(settings, plan, replay_run, "replay", snapshots["hourly_replay_snapshot_id"])
     actual_ingest = {}
-    if selected is None or actual_hourly_snapshot_id is not None:
-        actual_pin = None if actual_hourly_snapshot_id is None else _snapshot_id(actual_hourly_snapshot_id)
+    actual_pin_value = actual_hourly_snapshot_id if actual_hourly_snapshot_id is not None else config.get("actual_hourly_snapshot_id")
+    if selected is None or actual_pin_value is not None:
+        actual_pin = None if actual_pin_value is None else _snapshot_id(actual_pin_value)
         actual_ingest = _ingest_source(settings, plan, actual_run, "actual", actual_pin)
         if actual_pin is not None and not actual_ingest:
             raise StorageError("No successful ingest matches the pinned actual hourly snapshot")
@@ -318,6 +346,7 @@ def generate_forecast(spark: Any, settings: Settings, run_id: str, *, forecast_o
                                   window.replay_end, window.actual_end)
         predictions, observations, statuses, errors = _evaluate(
             spark, settings, plan, origins, model, history, replay, extra, snapshots,
+            prediction_diagnostics=metrics,
         )
         counts = Counter(row[4] for row in statuses)
         matched = len(errors)

@@ -1,6 +1,8 @@
 # Bảng dữ liệu và lưu trữ — Electricity Forecasting
 
-Tài liệu đối chiếu với mã nguồn tại ngày 21/11/2026. Phạm vi là các bảng, vị trí lưu trữ, cột, khóa, cách tạo/đọc/ghi và trạng thái triển khai hiện tại. Đây là mô tả từ code, chưa phải kết quả kiểm kê database/container đang chạy.
+Vận hành hiện tại: dữ liệu Bronze/Silver trên HDFS có thể được dùng chung cho nhiều lượt mô hình mới. `run_demo.py` mặc định chọn dữ liệu tương thích nếu có; `--data-mode reuse` bắt buộc dùng dữ liệu đã lưu. CSV/Kafka chỉ được nhập khi chọn `--data-mode reload` hoặc chế độ `auto` chưa tìm được bộ phù hợp. Feature, train và predict vẫn chạy mới. Các lệnh ingest và số liệu nghiệm thu trong tài liệu này mô tả bước tạo dữ liệu; xem [DATA_REUSE.md](docs/DATA_REUSE.md) cho quy trình dùng lại.
+
+Phần mô tả nền tảng bên dưới ghi nhận mã nguồn tại ngày 21/11/2026. Những ghi chú về thành phần chưa triển khai thuộc mốc lịch sử đó; hướng dẫn vận hành hiện tại nằm trong [README](README.md) và [DATA_REUSE.md](docs/DATA_REUSE.md). Phạm vi của bản ghi lịch sử gồm bảng, vị trí lưu trữ, cột, khóa và cách tạo/đọc/ghi, không phải kiểm kê database/container hiện tại.
 
 ## 1. Tổng quan nơi lưu dữ liệu
 

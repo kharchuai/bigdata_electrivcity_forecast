@@ -1,5 +1,7 @@
 # Step 15 — Benchmark Low Carbon London
 
+Vòng đời dữ liệu: benchmark có thể nhận `--demo-state` của lượt hai hộ đã dùng lại HDFS. Baseline lấy run dữ liệu, snapshot, topic và checkpoint nguồn từ provenance, còn model và forecast thuộc lượt mới; không yêu cầu nhập lại CSV chỉ để tạo baseline. Các fixture/ca recovery cần dữ liệu thử riêng vẫn dùng `--data-mode reload`. Xem [DATA_REUSE.md](DATA_REUSE.md).
+
 Chạy từ thư mục gốc bằng Python có các dependency của project và Docker Compose.
 
 ```powershell
