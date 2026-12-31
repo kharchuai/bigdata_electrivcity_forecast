@@ -36,11 +36,11 @@ def fixture_csv(directory, index, lines):
 class HistoryContractTests(unittest.TestCase):
     def test_default_windows_use_reading_ends_and_cover_last_target(self):
         window = HistoryWindow.from_settings(load_config())
-        self.assertEqual(window.start, datetime(2011, 11, 1))
-        self.assertEqual(window.demo_start, datetime(2012, 11, 2))
+        self.assertEqual(window.start, datetime(2012, 12, 30))
+        self.assertEqual(window.demo_start, datetime(2014, 1, 1))
         self.assertEqual(window.replay_end, datetime(2014, 2, 28))
         self.assertEqual(window.actual_end, datetime(2014, 2, 28, 1))
-        self.assertEqual(window.expected_counts(), {"history": 17616, "replay": 23184, "actual": 2})
+        self.assertEqual(window.expected_counts(), {"history": 17616, "replay": 2784, "actual": 2})
         self.assertIsNone(window.scope(window.start, after_second=False))
         self.assertEqual(window.scope(window.demo_start, after_second=False), "history")
         self.assertEqual(window.scope(window.demo_start, after_second=True), "replay")
@@ -155,7 +155,7 @@ class HistoryStackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="London fixture ") as folder:
             data = deepcopy(base.data)
             data["source"].update(path=folder, customer_count=1)
-            data["demo"].update(history_days=10, end_date="2014-01-01")
+            data["demo"].update(date="2013-12-31", history_days=10, end_date="2014-01-01")
             data["source"]["customer_ids"] = ["MAC000002"]
             data["training"].update(train_days=1, validation_days=1, test_days=1)
             data["hdfs"]["root_uri"] = test_root

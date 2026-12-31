@@ -47,7 +47,7 @@ class ConfigurationTests(unittest.TestCase):
                 "customer_count": 50,
                 "customer_ids": [],
             })
-            self.assertEqual(settings["demo"]["date"], "2012-11-02")
+            self.assertEqual(settings["demo"]["date"], "2014-01-01")
             self.assertEqual(settings["demo"]["end_date"], "2014-02-28")
             self.assertEqual(
                 tuple(settings["training"][key] for key in ("warmup_days", "train_days", "validation_days", "test_days")),

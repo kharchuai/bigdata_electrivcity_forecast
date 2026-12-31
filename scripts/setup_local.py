@@ -15,10 +15,16 @@ END = datetime(2014, 1, 1, 1)
 
 def write_env(root):
     path = root / ".env"
-    if path.exists():
-        return False
     application_password = token_urlsafe(24)
     airflow_password = token_urlsafe(24)
+    superset_overrides = {
+        "SUPERSET_SECRET_KEY": token_urlsafe(48),
+        "SUPERSET_ADMIN_USERNAME": "superset_admin",
+        "SUPERSET_ADMIN_PASSWORD": token_urlsafe(24),
+        "SUPERSET_DB_USER": "superset_readonly",
+        "SUPERSET_DB_PASSWORD": token_urlsafe(32),
+        "SUPERSET_PUBLISHED_PORT": "18088",
+    }
     overrides = {
         "PGPASSWORD": application_password,
         "ICEBERG_PASSWORD": application_password,
@@ -28,13 +34,30 @@ def write_env(root):
         "AIRFLOW_JWT_SECRET": token_urlsafe(48),
         "AIRFLOW_API_SECRET_KEY": token_urlsafe(48),
         "AIRFLOW_LOCAL_ADMIN_PASSWORD": token_urlsafe(24),
+        **superset_overrides,
     }
     lines = (root / ".env.example").read_text(encoding="utf-8").splitlines()
-    with path.open("x", encoding="utf-8", newline="\n") as handle:
-        for line in lines:
-            key = line.partition("=")[0]
-            handle.write(f"{key}={overrides[key]}\n" if key in overrides else line + "\n")
-    return True
+    if not path.exists():
+        with path.open("x", encoding="utf-8", newline="\n") as handle:
+            for line in lines:
+                key = line.partition("=")[0]
+                handle.write(f"{key}={overrides[key]}\n" if key in overrides else line + "\n")
+        return True
+
+    existing = path.read_text(encoding="utf-8").splitlines()
+    last_line = {line.partition("=")[0]: index for index, line in enumerate(existing) if "=" in line}
+    updated = False
+    for key, value in superset_overrides.items():
+        index = last_line.get(key)
+        if index is None:
+            existing.append(f"{key}={value}")
+            updated = True
+        elif not existing[index].partition("=")[2]:
+            existing[index] = f"{key}={value}"
+            updated = True
+    if updated:
+        path.write_text("\n".join(existing) + "\n", encoding="utf-8", newline="\n")
+    return updated
 
 
 def write_fixture(root):
@@ -60,5 +83,5 @@ def write_fixture(root):
 
 
 if __name__ == "__main__":
-    print(".env created with local credentials" if write_env(ROOT) else "Existing .env kept")
+    print(".env created or missing secrets added" if write_env(ROOT) else "Existing .env kept")
     print("Synthetic demo CSV created" if write_fixture(ROOT) else "Existing demo CSV kept")
