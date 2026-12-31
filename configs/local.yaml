@@ -15,7 +15,8 @@ source:
   customer_ids: []
 
 demo: # Phần này là thông tin về lần chạy demo
-  date: "2012-11-02" # cutoff đầu tiên sau lịch sử train/validation/test
+  # The 367-day history fits inside the source's verified complete coverage.
+  date: "2014-01-01" # cutoff đầu tiên sau lịch sử train/validation/test
   end_date: "2014-02-28" # kết thúc không bao gồm; giữ ngày cuối để lấy actual
   history_days: 367 # warmup + train + validation + test
   extra_actual_hours: 1 # Phát thêm 1h để lấy dữ liệu nhằm đối chiều cới dữ liều dự báo
@@ -92,8 +93,9 @@ postgres:
 
 spark:
   master_env: SPARK_MASTER_URL
-  shuffle_partitions: 8
-  driver_memory: 1g
+  # Full London coverage aggregation needs more headroom than the small demo.
+  shuffle_partitions: 128
+  driver_memory: 4g
 
 airflow:
   base_url_env: AIRFLOW_BASE_URL
