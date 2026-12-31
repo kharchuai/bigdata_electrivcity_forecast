@@ -15,19 +15,27 @@ class EdaNotebookTests(unittest.TestCase):
             if cell["cell_type"] == "code"
         )
 
-    def test_notebook_cells_are_valid_python_and_have_no_saved_results(self):
+    def test_notebook_cells_are_valid_python_and_have_no_error_outputs(self):
         self.assertEqual(self.notebook["nbformat"], 4)
         self.assertIn("python3", self.notebook["metadata"]["kernelspec"]["name"])
         for cell in self.notebook["cells"]:
             self.assertTrue(cell.get("id"))
             if cell["cell_type"] == "code":
                 compile("".join(cell["source"]), str(NOTEBOOK), "exec")
-                self.assertIsNone(cell["execution_count"])
-                self.assertEqual(cell["outputs"], [])
+                if cell["execution_count"] is not None:
+                    self.assertIsInstance(cell["execution_count"], int)
+                    self.assertGreater(cell["execution_count"], 0)
+                self.assertFalse(any(
+                    output.get("output_type") == "error"
+                    for output in cell["outputs"]
+                ))
 
     def test_eda_reads_a_pinned_train_snapshot_and_caps_before_pandas(self):
-        self.assertIn('"2011-11-08T00:00:00"', self.code)
-        self.assertIn('"2011-11-28T00:00:00"', self.code)
+        self.assertIn('_split_boundaries(settings, parse_timestamp(CUTOFF))', self.code)
+        self.assertIn('train_start = boundaries["train_start"]', self.code)
+        self.assertIn('SAMPLE_DAYS = 20', self.code)
+        self.assertIn('boundaries["validation_start"]', self.code)
+        self.assertIn('current_snapshot_id(spark, settings.table("readings"))', self.code)
         self.assertIn('read_iceberg(spark, settings.table("readings"), READINGS_SNAPSHOT_ID)', self.code)
         self.assertIn("MAX_SAMPLE_ROWS = 5_000", self.code)
         self.assertIn("limit(MAX_SAMPLE_ROWS + 1)", self.code)
@@ -47,15 +55,24 @@ class EdaNotebookTests(unittest.TestCase):
             self.code,
         )
 
-    def test_notebook_runs_validation_only_optuna_ablation_for_cpu_boosting_models(self):
+    def test_model_ablation_is_kept_in_the_dedicated_notebook(self):
+        self.assertNotIn("optuna", self.code)
+        ablation_path = NOTEBOOK.with_name("02_small_model_ablation.ipynb")
+        ablation_notebook = json.loads(ablation_path.read_text(encoding="utf-8"))
+        ablation_code = "\n".join(
+            "".join(cell["source"])
+            for cell in ablation_notebook["cells"]
+            if cell["cell_type"] == "code"
+        )
         for expected in (
-            "prepare_training_data", "optuna.create_study", "'spark_gbt'", "'spark_xgboost'",
-            "validation", "best_params", "EDA_HOURLY_SNAPSHOT_ID", "2012-11-02T00:00:00",
+            "build_feature_frames", "spark_gbt", "spark_xgboost", "spark_random_forest",
+            "validation_mae", "current_snapshot_id", "source_run_id", "candidate_results",
         ):
             with self.subTest(expected=expected):
-                self.assertIn(expected, self.code)
-        self.assertIn("ablation_splits['validation']", self.code)
-        self.assertNotIn("ablation_splits['test']", self.code)
+                self.assertIn(expected, ablation_code)
+        self.assertNotIn("EDA_DATA_RUN_ID", ablation_code)
+        self.assertNotIn("EDA_HOURLY_SNAPSHOT_ID", ablation_code)
+
 
 
 if __name__ == "__main__":

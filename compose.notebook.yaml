@@ -1,0 +1,10 @@
+# Combine with compose.yaml for Jupyter running on the host.
+# Iceberg metadata keeps hdfs://namenode:8020 URIs, and the DataNode advertises
+# "datanode". Map both names to 127.0.0.1 on the host (see docs/NOTEBOOK_SETUP.md).
+services:
+  namenode:
+    ports:
+      - "127.0.0.1:8020:8020"
+  datanode:
+    ports:
+      - "127.0.0.1:9866:9866"
