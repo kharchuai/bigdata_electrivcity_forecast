@@ -68,7 +68,7 @@ Ba mục `NOT VERIFIED` còn trong hồ sơ là biên bản riêng Step 08/09, t
 
 ## Dùng dữ liệu Low Carbon London thật
 
-1. Tải gói **low-carbon-london-data-168-files** từ [danh mục Greater London Authority](https://www.data.gov.uk/dataset/df8e55d4-c6d0-498e-abd8-f4c678766cbe/smartmeter-energy-consumption-data-in-london-households1). Kiểm tra điều khoản ở nơi tải. Giải nén các CSV `LCL-June2015v2_*.csv` vào `data/london/Small LCL Data/`, đúng `source.path`/`source.file_glob` trong `configs/local.yaml`. Xóa lớp thư mục bị lồng nếu công cụ giải nén tạo thêm một cấp. Dữ liệu tải riêng và Git ignore.
+1. Chạy `python scripts/download_hf_data.py` để tải các CSV `LCL-June2015v2_*.csv` từ [dataset trên Hugging Face](https://huggingface.co/datasets/Sufiyan83/Low-Carbon-London-Smart-Meter-Cleaned-FeatureReady) vào `data/london/Small LCL Data/`, đúng `source.path`/`source.file_glob` trong `configs/local.yaml`. Bộ này khoảng 8.5 GB; script bỏ qua tải khi thư mục đã có CSV. Có thể tiếp tục dùng gói **low-carbon-london-data-168-files** từ [Greater London Authority](https://www.data.gov.uk/dataset/df8e55d4-c6d0-498e-abd8-f4c678766cbe/smartmeter-energy-consumption-data-in-london-households1) nếu muốn lấy trực tiếp từ nguồn gốc. Dữ liệu tải riêng và Git ignore.
 2. Chọn bản sao YAML với cửa sổ thực sự có đủ lịch sử, replay và giờ actual sau ngày demo. Điền `source.customer_ids` nếu cần cohort cố định và để `source.customer_count` khớp danh sách. Khi dùng dữ liệu đầy đủ cần nhiều đĩa và thời gian hơn fixture.
 3. Kiểm tra YAML bằng CLI. `load-history` lưu archive/checksum/cohort manifest, rồi `process-history` tạo Silver giờ cho run đó. Ghi lại `hourly_snapshot_id` từ kết quả. Trên máy RAM hạn chế, ưu tiên lát CSV nhỏ được phép sử dụng. [Chi tiết archive và cohort](../README_STEPS_06_07.md)
 4. Chạy retrain với `--check-only` trước để soát đủ train/validation/test. Khi tái lập forecast, từ artifact của run mới lấy snapshot history/replay/actual và model version mới. Các ID cũ trong tài liệu lịch sử dùng để đối chiếu hồ sơ gốc.
@@ -77,6 +77,25 @@ Ba mục `NOT VERIFIED` còn trong hồ sơ là biên bản riêng Step 08/09, t
 docker compose run --rm --no-deps runner python3 -m electricity_forecast load-history --config configs/local.yaml --run-id london-history-first
 docker compose run --rm --no-deps runner python3 -m electricity_forecast process-history --config configs/local.yaml --run-id london-history-first
 ```
+
+## Chạy lại notebook EDA và ablation
+
+Xem **[NOTEBOOK_SETUP.md](NOTEBOOK_SETUP.md)** để có quy trình Linux đầy đủ: bật
+PostgreSQL/HDFS bằng cả `compose.yaml` và `compose.notebook.yaml`, kiểm tra hostname,
+mở Jupyter bằng `.venv_lin`, chọn kernel và chạy lại từng notebook. Tài liệu có
+run/snapshot đã chuẩn bị, cấu hình cutoff, cách theo dõi Spark/HDFS, dừng và retry
+job, cùng các lỗi đã gặp trong quá trình dựng môi trường.
+
+- [Notebook 01](../notebooks/01_london_eda.ipynb): EDA trên tối đa 5 hộ, 20 ngày
+  đầu train và 5.000 dòng Pandas; tự pin Silver readings snapshot.
+- [Notebook 02](../notebooks/02_small_model_ablation.ipynb): so sánh bốn model
+  trên tối đa 3 hộ, dùng train/validation và hiển thị winner theo validation MAE.
+  Notebook không lưu model, checkpoint hay manifest.
+  Test vẫn có split nhưng không được đánh giá trong notebook.
+
+Với dữ liệu Silver hiện có, không cần chạy lại `load-history`/`process-history`
+chỉ để mở notebook. Các lệnh CLI `retrain-model` và luồng forecast ở phần khác
+là workflow riêng; cách dùng test của notebook 02 không thay đổi các lệnh đó.
 
 ## Chạy các thành phần còn lại
 
